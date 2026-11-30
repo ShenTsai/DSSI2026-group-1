@@ -19,7 +19,7 @@ knitr::opts_chunk$set(error = FALSE)
 ## What does this file do?
 
 - 從 2025 年臺北市 YouBike 站點剩餘數量歷史資料（每日一檔，共 365 檔）中，只保留位於研究範圍（臺大／公館一帶多邊形）內的站點紀錄。規格與處理規則比照 2024 年版本 [`youbike_rental_in_field.Rmd`](youbike_rental_in_field.Rmd)，程式邏輯相同，只更換年份、站點清單版本與原始檔 manifest。
-- 研究範圍站點清單來自 `data/processed/stations_in_field.csv`（由 `data/code/filter_stations_in_field.R` 產生；2026-11-08 起納入 2025 年站位快照，2026-11-15 依組員指定再補入多邊形外 11 站，共 120 個 `StationUID`）。2025 年才啟用的兩站：`臺大人文館`（`TPE500119097`，2025-02-04 啟用，位於多邊形內）與 `羅斯福路三段283巷`（`TPE500101265`，2025-10-10 啟用，多邊形外、人工補入）。這兩站在啟用前沒有紀錄。
+- 研究範圍站點清單來自 `data/processed/stations_in_field.csv`（由 `data/code/filter_stations_in_field.R` 產生；2026-11-08 起納入 2025 年站位快照，2026-11-15 依組員指定再補入多邊形外 11 站，2026-11-30 再補入 `和平東路二段18巷口`、`大安區健康服務中心`、`臺科大側門(基隆路四段73巷)` 3 站，共 123 個 `StationUID`）。2025 年才出現的三站：`臺大人文館`（`TPE500119097`，2025-02-04 啟用，位於多邊形內）、`羅斯福路三段283巷`（`TPE500101265`，2025-10-10 啟用，多邊形外、人工補入）與 `臺科大側門(基隆路四段73巷)`（`TPE500101266`，2025-09-26 起出現，多邊形外、人工補入）。這三站在出現前沒有紀錄。
 - 觀察單位不變：站點 × 來源更新時間（`StationUID` × `SrcUpdateTime`），每筆為一次站點狀態更新。本檔只做篩選、型別轉換與一項重新編碼（見下），不做時間彙總、不補值。
 - 型別轉換：車數欄位轉為整數；`SrcUpdateTime`、`UpdateTime` 由含 `+08:00` 的 ISO 8601 字串轉為 `Asia/Taipei` 時區的時間；`StationUID`、`StationID`、`ServiceType` 保留原始文字。新增 `source_date`，記錄該列來自哪一天的原始檔。
 - 重新編碼：與 2024 年相同，原始 `ServiceStatus` 除「正常營運」外另有未列於 OAS 規格的代碼 `2`，依組員 2026-10-17 的確認改為「停止營運」；輸出的 `ServiceStatus` 只有這兩個值。原始值仍保留在 `data/raw/` 的原始檔中。2026-11-08 對 2025 年全部原始檔的唯讀掃描確認只有這兩種值，`ServiceType` 全為 `YouBike2`。
@@ -33,9 +33,9 @@ knitr::opts_chunk$set(error = FALSE)
 - **Source Data Sets** (one entry per actual file):
   1. `data/processed/stations_in_field.csv`
      - Input key: `stations_in_field`
-     - Description: 研究範圍內的站點位置，一列為一個 `StationUID` × 位置（5 站曾移位，故 125 列、120 站）；本檔只使用 `StationUID`。
+     - Description: 研究範圍內的站點位置，一列為一個 `StationUID` × 位置（5 站曾移位，故 128 列、123 站）；本檔只使用 `StationUID`。
      - Documentation: `data/code/filter_stations_in_field.R`（processed-data 文件待建立）
-     - SHA-256: `fbf0c1797ddbbe59de4852b077ce79dc8243ccc59f08caf4cff0ddfa5eba1ce4`
+     - SHA-256: `21a7681ae0e8876fbe2d7534c1264f884f1b3c9836a9febc7124813030de9037`
   2. `data/code/youbike_rental_raw_manifest_2025.csv`
      - Input key: `rental_manifest`
      - Description: 2025 年 365 個原始檔的精確路徑、位元組數與 SHA-256，一檔一列。2026-11-08 以 `stat -f%z` 與 `shasum -a 256` 逐檔計算產生；2024 年的 manifest（`youbike_rental_raw_manifest.csv`）維持不變。
@@ -53,7 +53,7 @@ knitr::opts_chunk$set(error = FALSE)
 
 - `data/processed/youbike_rental/youbike_rental_in_field_2025.parquet`
   - Output key: `rental_in_field`
-  - Description: 研究範圍內 120 站的 2025 年站點狀態更新紀錄，原始 10 欄加上 `source_date`；欄位、型別與排序與 2024 年版本相同。
+  - Description: 研究範圍內 123 站的 2025 年站點狀態更新紀錄，原始 10 欄加上 `source_date`；欄位、型別與排序與 2024 年版本相同。
   - Role: `analysis`
   - Documentation: `data/processed/youbike_rental/youbike_rental_in_field_2025_doc.Rmd`
   - Expected schema and row-count rules: 11 欄；`StationUID` 全部屬於站點清單；(`StationUID`, `SrcUpdateTime`) 不重複；無缺值；`SrcUpdateTime` 的日期等於 `source_date`；列數等於各原始檔篩選後列數之和。
@@ -136,7 +136,7 @@ INPUTS <- c(
   rental_manifest = "data/code/youbike_rental_raw_manifest_2025.csv"
 )
 EXPECTED_INPUT_SHA256 <- c(
-  stations_in_field = "fbf0c1797ddbbe59de4852b077ce79dc8243ccc59f08caf4cff0ddfa5eba1ce4",
+  stations_in_field = "21a7681ae0e8876fbe2d7534c1264f884f1b3c9836a9febc7124813030de9037",
   rental_manifest = "43e573d02ded083dc243d947caffce6530fe8d757db02c58c8ebc678097a6ffd"
 )
 OUTPUTS <- c(rental_in_field = "data/processed/youbike_rental/youbike_rental_in_field_2025.parquet")
@@ -350,14 +350,14 @@ for (key in names(input_paths)) {
 
 ## 執行結果
 
-2026-11-15 站點清單依組員指定人工補入多邊形外 11 站（臺灣科技大學 3 個校門、捷運臺電大樓站 1／2／2_1／5 號出口、大安運動中心與其停車場、臺大永齡生醫工程館、和平臥龍街口；清單由 109 站改為 120 站，SHA-256 `fbf0c179…`），輸出位置改為 `data/processed/youbike_rental/` 後，以乾淨 R 程序（`Rscript --vanilla`，`knitr::knit()` 輸出至暫存位置）重新完整執行，取代 109 站版本（SHA-256 `b11534cb…`，5,766,528 列）。以下為實際輸出：
+2026-11-30 站點清單依組員指定再補入多邊形外 3 站：`和平東路二段18巷口`（`TPE500101216`）、`大安區健康服務中心`（`TPE500101093`）、`臺科大側門(基隆路四段73巷)`（`TPE500101266`，與既有的 `臺灣科技大學側門` `TPE500101025` 是不同站）。清單由 120 站改為 123 站（128 列，SHA-256 `21a7681a…`），以乾淨 R 程序（`Rscript --vanilla`，`knitr::knit()` 輸出至暫存位置）重新完整執行，取代 120 站版本（SHA-256 `d059c145…`，6,458,380 列；更早為 109 站的 `b11534cb…`）。以下為實際輸出：
 
-- 輸入核對：站點清單 120 站（125 列）；365 個原始檔全部與 manifest 的 SHA-256 一致。
+- 輸入核對：站點清單 123 站（128 列）；365 個原始檔全部與 manifest 的 SHA-256 一致。
 - 空檔：沒有 0 bytes 的檔案；3 檔只有 1 列且不屬於研究範圍（2025-02-12、02-17、02-27）。共 362 天有資料、3 天沒有，**這 3 天在輸出中完全缺漏**。
-- 篩選：原始 62,157,599 列 → 保留 6,458,380 列；120 站全部出現。`臺大人文館` 自 2025-02-04、`羅斯福路三段283巷` 自 2025-10-10 起有資料；`和平東路二段90巷` 缺 2025-07-03 至 08-27，`臺大獸醫館南側` 缺 2025-11-15 至 12-02。
-- 與前版比較：原 109 站的 5,766,528 列與前版完全相同；新增 11 站共 691,852 列，每站 362 天（所有有資料的日期）皆有紀錄。
+- 篩選：原始 62,157,599 列 → 保留 6,549,366 列；123 站全部出現。`臺大人文館` 自 2025-02-04、`臺科大側門(基隆路四段73巷)` 自 2025-09-26、`羅斯福路三段283巷` 自 2025-10-10 起有資料；`和平東路二段90巷` 缺 2025-07-03 至 08-27，`臺大獸醫館南側` 缺 2025-11-15 至 12-02。
+- 與前版比較：原 120 站的 6,458,380 列與前版完全相同；新增 3 站共 90,986 列：`和平東路二段18巷口` 45,793 列、`大安區健康服務中心` 35,318 列（兩站皆 362 天，即所有有資料的日期），`臺科大側門(基隆路四段73巷)` 9,875 列（2025-09-26 至 12-31，97 天）。
 - 檢查全部通過：無缺值、(`StationUID`, `SrcUpdateTime`) 無重複、時間日期與檔名日期一致、車數皆為非負整數。
-- 每日列數中位數 12,404 列（最少 2,218、最多 44,389），約為 2024 年的一半；月列數由 3 月的 1,001,324 列降到 12 月的 242,409 列。同站更新間隔中位數由年初約 2 分鐘拉長到 12 月約 7 分鐘（見 [文件](../processed/youbike_rental/youbike_rental_in_field_2025_doc.Rmd)），以列數加總或平均時須先統一時間間隔。
-- **`ServiceStatus` 重新編碼**：原始值 6,458,326 列為「正常營運」、54 列為 `2`（新增 11 站沒有 `2`）；`2` 改為「停止營運」後筆數一致。`ServiceType` 全為 `YouBike2`。
-- 輸出：`data/processed/youbike_rental/youbike_rental_in_field_2025.parquet`，6,458,380 列 × 11 欄，44.2 MB（zstd），讀回後欄名、列數、時區與數值皆與寫出前一致；欄位與型別和 2024 年版本相同。
-- SHA-256：`d059c1457763ff8af3a327f52ddcc37262df2aa6370d1db6f7550b812b612a2e`
+- 每日列數中位數 12,606 列（最少 2,243、最多 45,315），約為 2024 年的一半；月列數由 3 月的 1,013,517 列降到 12 月的 247,351 列。同站更新間隔中位數由年初約 2 分鐘拉長到 12 月約 7 分鐘（見 [文件](../processed/youbike_rental/youbike_rental_in_field_2025_doc.Rmd)），以列數加總或平均時須先統一時間間隔。
+- **`ServiceStatus` 重新編碼**：原始值 6,549,312 列為「正常營運」、54 列為 `2`（新增 3 站沒有 `2`）；`2` 改為「停止營運」後筆數一致。`ServiceType` 全為 `YouBike2`。
+- 輸出：`data/processed/youbike_rental/youbike_rental_in_field_2025.parquet`，6,549,366 列 × 11 欄，44.7 MB（zstd），讀回後欄名、列數、時區與數值皆與寫出前一致；欄位與型別和 2024 年版本相同。
+- SHA-256：`317199e6aa1cb9dfa16eb888b3f47ac953f25ef513a0bc86f1264553606a0b10`

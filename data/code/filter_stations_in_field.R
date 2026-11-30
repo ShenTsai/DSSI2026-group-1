@@ -81,7 +81,12 @@ manual_stations <- tribble(
   "TPE500101191", "大安運動中心",
   "TPE500101015", "大安運動中心停車場",
   "TPE500101030", "臺大永齡生醫工程館",
-  "TPE500101019", "和平臥龍街口"
+  "TPE500101019", "和平臥龍街口",
+  # Added 2026-11-30. 臺科大側門(基隆路四段73巷) first appears 2025-09-26 and
+  # is a different station from 臺灣科技大學側門 (TPE500101025).
+  "TPE500101216", "和平東路二段18巷口",
+  "TPE500101093", "大安區健康服務中心",
+  "TPE500101266", "臺科大側門(基隆路四段73巷)"
 )
 
 # Read all non-empty daily snapshots
