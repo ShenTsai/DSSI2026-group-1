@@ -12,10 +12,10 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 - Author: 蔡睿燊
 - Date first created: 20261117
 - Background: 依期中簡報（`data/temp/prelim_present.pdf`）第 6 頁與第 8 頁的定義，由 2025 年研究範圍內站點剩餘數量資料算出各站每小時的**局部庫存波谷** $b_{i,s} = \min_{\tau \in \mathcal{T}_s} I_{i,\tau}$（小時內最低可借車數）與**借車有效暴露時間** $\text{Exposure}^{+}_{i,s} = 60 - \sum_{\tau} \mathbb{1}(I_{i,\tau} = b_{i,s})$（分鐘）。有效暴露時間是後續借車需求率 $\hat\lambda_{i,s} = Y^{+}_{i,s} / \text{Exposure}^{+}_{i,s}$ 的分母；分子 $Y^{+}$（借車次數）來自交易資料，不在本檔。2026-11-20 起另加**還車端**：滿站門檻為實際運作車柱數 $C_{i,\tau}$ = 可借車數 + 可還空位，可借車數等於 $C_{i,\tau}$（即可還空位 = 0）時為滿站，**還車有效暴露時間** $\text{Exposure}^{-}_{i,s} = 60 - \sum_{\tau} \mathbb{1}(I_{i,\tau} = C_{i,\tau})$（分鐘）是還車需求率的分母；並附上每小時的實際運作車柱數與官方設置車柱數 `BikesCapacity`。每小時的狀態序列由「整點快照 + 小時內每筆更新」重建，每個狀態持續到下一筆更新，詳見[處理程式](../../code/youbike_trough_hourly.Rmd)。
-- Unit of observation: 站點 × 小時（`station_id` × `datetime`），`datetime` 為該小時 [h, h + 1) 的開始時間；平衡格點，120 站 × 2025 年 8,760 小時，兩者組合唯一。
+- Unit of observation: 站點 × 小時（`station_id` × `datetime`），`datetime` 為該小時 [h, h + 1) 的開始時間；平衡格點，123 站 × 2025 年 8,760 小時，兩者組合唯一。
 - Sample period: 2025-01-01 00:00 至 2025-12-31 23:00（小時開始時間，Asia/Taipei）。
 - Known issues:
-    - **波谷有缺值**：整點快照不可用時，所有波谷欄位都是 `NA`，原因記在 `trough_missing_reason`（`no record yet`、`no-data day`、`stale > 24h`），沒有補值。2025 年才啟用的 `臺大人文館`、`羅斯福路三段283巷` 在啟用前 `in_service` = 0、波谷為 `NA`。2025-01-01 00 時沒有整點快照（每年各自處理，不取 2024 年資料），全部為 `NA`。2025-02-12、02-17、02-27 為無資料日。
+    - **波谷有缺值**：整點快照不可用時，所有波谷欄位都是 `NA`，原因記在 `trough_missing_reason`（`no record yet`、`no-data day`、`stale > 24h`），沒有補值。2025 年才出現的 `臺大人文館`、`羅斯福路三段283巷`、`臺科大側門(基隆路四段73巷)`（2025-09-26 起）在啟用前 `in_service` = 0、波谷為 `NA`。2025-01-01 00 時沒有整點快照（每年各自處理，不取 2024 年資料），全部為 `NA`。2025-02-12、02-17、02-27 為無資料日。
     - **有效暴露時間為 0 但站上有車**：若某站整小時車數都沒變，$b_{i,s}$ 就等於當時車數，`exposure_rent_min` = 0，$\hat\lambda$ 無法定義。這種站時多在深夜，平均約 9 輛車；是否另行處理待組員討論（簡報第 22 頁問題八）。
     - **車數有變動時也扣除停在波谷的分鐘**：依簡報定義，即使波谷是好幾輛車（例如 $b = 15$），停在 $b$ 的分鐘也不算有效暴露。本檔照定義計算，不另做調整。
     - **分鐘數依更新時間推算，4 月起精確度較低**：資料大致只在狀態改變時才記錄，本檔假設兩筆更新之間狀態不變。2025 年 4 月起每站每小時平均只有約 3–5 筆更新（12 月約 2.7 筆），可能漏掉小時內的車數變化，使「整小時車數不變」的站時比例偏高（4–12 月 19%–29%，1–3 月 11%–18%），`minutes_at_trough` 與 `exposure_rent_min` 的精確度也較低。
@@ -28,7 +28,7 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 
 | Field | R type | Description | Values / range |
 | --- | --- | --- | --- |
-| `station_id` | character | 站點代碼（`StationUID` 去掉 `TPE`） | 120 個值，皆屬於 [stations_in_field.csv](../stations_in_field.csv) |
+| `station_id` | character | 站點代碼（`StationUID` 去掉 `TPE`） | 123 個值，皆屬於 [stations_in_field.csv](../stations_in_field.csv) |
 | `station_name` | character | 站點中文名稱 | 每站一個名稱 |
 | `datetime` | character | 小時開始時間，`YYYY-MM-DD HH:MM:SS`（Asia/Taipei） | 2025-01-01 00:00:00 至 2025-12-31 23:00:00，8,760 個值 |
 | `in_service` | integer | 該站在該小時已啟用 = 1；啟用日 = `first_seen` 與該站當年第一筆紀錄日期中較早者 | 0／1 |
@@ -49,11 +49,11 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 | `minutes_stopped` | double | 該小時處於「停止營運」的分鐘數 | 0–60 |
 
 - Data path: `data/processed/youbike_trough_hourly/youbike_trough_hourly_2025.parquet` (the exact file this notebook reads)
-- Source data: `data/processed/youbike_rental/youbike_rental_in_field_2025.parquet`（SHA-256 `d059c145…`，文件 [youbike_rental_in_field_2025_doc.Rmd](../youbike_rental/youbike_rental_in_field_2025_doc.Rmd)）；站點清單 `data/processed/stations_in_field.csv`；官方車柱數來自 `data/raw/youbike_historical_station_raw/` 的每日站點檔（逐檔 SHA-256 記於 `data/code/youbike_station_raw_manifest.csv`）
+- Source data: `data/processed/youbike_rental/youbike_rental_in_field_2025.parquet`（SHA-256 `317199e6…`，文件 [youbike_rental_in_field_2025_doc.Rmd](../youbike_rental/youbike_rental_in_field_2025_doc.Rmd)）；站點清單 `data/processed/stations_in_field.csv`；官方車柱數來自 `data/raw/youbike_historical_station_raw/` 的每日站點檔（逐檔 SHA-256 記於 `data/code/youbike_station_raw_manifest.csv`）
 - Processing code: `data/code/youbike_trough_hourly.Rmd`
 - Role: `analysis`
 - Verification status: 2026-11-17 第一版（11 欄）以乾淨 R 程序 knit 本檔通過；2026-11-20 新增車柱數與還車端 8 欄後重新產生資料並再次 knit 本檔，下方 Assertions 全部通過（結果見文末「執行結果」）。原有 11 欄與第一版逐值相同。
-- SHA-256: `1532b91fc70e08dc3aa54248435a7b7dc0d3cf955743308fb8558a8225a15ffc`
+- SHA-256: `b3e4f6f390d68a3dcb48ebdfc2cab37a18f784e610241a2025394b5a46cfe9d5`
 - Downstream analysis input: `data/processed/youbike_trough_hourly/youbike_trough_hourly_2025.parquet` (must equal Data path)
 
 Keep these paths and the `PROJECT-PROPOSAL.md` Data Artifacts row consistent. The source
@@ -136,14 +136,14 @@ EXPECTED_COLUMNS <- c(
   "n_updates", "minutes_stopped"
 )
 EXPECTED_HOURS <- 8760L
-EXPECTED_ROWS <- 120L * EXPECTED_HOURS # From the processing notebook's verified run.
-EXPECTED_SHA256 <- "1532b91fc70e08dc3aa54248435a7b7dc0d3cf955743308fb8558a8225a15ffc"
+EXPECTED_ROWS <- 123L * EXPECTED_HOURS # From the processing notebook's verified run.
+EXPECTED_SHA256 <- "b3e4f6f390d68a3dcb48ebdfc2cab37a18f784e610241a2025394b5a46cfe9d5"
 MISSING_REASONS <- c("no record yet", "no-data day", "stale > 24h")
 
 # Station list used by the processing notebook, for the membership check.
 STATIONS_RELATIVE_PATH <- "data/processed/stations_in_field.csv"
 stations_file <- project_file(STATIONS_RELATIVE_PATH, "processed")
-STATIONS_SHA256 <- "fbf0c1797ddbbe59de4852b077ce79dc8243ccc59f08caf4cff0ddfa5eba1ce4"
+STATIONS_SHA256 <- "21a7681ae0e8876fbe2d7534c1264f884f1b3c9836a9febc7124813030de9037"
 ```
 
 ## Summary
@@ -278,7 +278,7 @@ expected_hours <- seq(
 stopifnot(
   !anyNA(hour_starts),
   !anyDuplicated(select(df, station_id, datetime)),
-  n_distinct(df$station_id) == 120L,
+  n_distinct(df$station_id) == 123L,
   setequal(unique(df$station_id), field_station_ids),
   setequal(unique(hour_starts), expected_hours),
   all(count(df, station_id)$n == EXPECTED_HOURS),
@@ -329,31 +329,31 @@ print(list(data_path = INPUT_RELATIVE_PATH, rows = nrow(df), columns = names(df)
 
 ## 執行結果
 
-2026-11-20 以乾淨 R 程序（`Rscript --vanilla`，`knitr::knit()` 輸出至暫存位置）執行，所有 Assertions 通過。借車端與缺值的數字與 2026-11-17 第一版相同。實際輸出摘要：
+2026-11-30（站點清單補入 `和平東路二段18巷口`、`大安區健康服務中心`、`臺科大側門(基隆路四段73巷)`，由 120 站改為 123 站）以乾淨 R 程序（`Rscript --vanilla`，`knitr::knit()` 輸出至暫存位置）執行，所有 Assertions 通過。原 120 站的各列與前版（`1532b91f…`）逐值相同。實際輸出摘要：
 
-- 1,051,200 列 × 19 欄，欄位型別與上方表格一致；(`station_id`, `datetime`) 無重複；120 站 × 8,760 小時的平衡格點，站點與 `stations_in_field.csv` 完全相同。
-- 波谷可用 1,032,230 站時（98.2%）；不可用 18,970 站時：未啟用 7,584（0.7%）、已啟用但尚無紀錄 222、跨無資料日 9,125（0.9%）、超過 24 小時未更新 2,039（0.2%）。所有波谷欄位的缺值位置與 `trough_missing_reason` 一致；未啟用的站時都沒有波谷。
-- 可用站時的摘要（N = 1,032,230）：
+- 1,077,480 列 × 19 欄，欄位型別與上方表格一致；(`station_id`, `datetime`) 無重複；123 站 × 8,760 小時的平衡格點，站點與 `stations_in_field.csv` 完全相同。
+- 波谷可用 1,051,898 站時（97.6%）；不可用 25,582 站時：未啟用 14,016（1.3%）、已啟用但尚無紀錄 240、跨無資料日 9,287（0.9%）、超過 24 小時未更新 2,039（0.2%）。所有波谷欄位的缺值位置與 `trough_missing_reason` 一致；未啟用的站時都沒有波谷。
+- 可用站時的摘要（N = 1,051,898）：
 
   | 變數 | mean | sd | min | q25 | q50 | q75 | max |
   | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-  | `AvailableRentBikes_start` | 9.46 | 12.0 | 0 | 1 | 5 | 13 | 99 |
-  | `trough_bikes` | 7.34 | 10.8 | 0 | 0 | 3 | 10 | 99 |
-  | `minutes_at_trough` | 30.0 | 22.4 | 0.017 | 9.03 | 25.1 | 59.9 | 60 |
-  | `exposure_rent_min` | 30.0 | 22.4 | 0 | 0.07 | 34.9 | 51.0 | 59.98 |
-  | `n_updates` | 6.25 | 8.35 | 0 | 1 | 3 | 9 | 60 |
+  | `AvailableRentBikes_start` | 9.45 | 11.9 | 0 | 1 | 5 | 13 | 99 |
+  | `trough_bikes` | 7.34 | 10.7 | 0 | 0 | 3 | 10 | 99 |
+  | `minutes_at_trough` | 30.0 | 22.4 | 0.017 | 9.03 | 25.2 | 59.9 | 60 |
+  | `exposure_rent_min` | 30.0 | 22.4 | 0 | 0.07 | 34.8 | 51.0 | 59.98 |
+  | `n_updates` | 6.22 | 8.31 | 0 | 1 | 3 | 8 | 60 |
   | `minutes_stopped` | 0.011 | 0.82 | 0 | 0 | 0 | 0 | 60 |
-  | `BikesCapacity` | 31.7 | 20.8 | 5 | 18 | 27 | 40 | 99 |
-  | `docks_start` | 30.9 | 20.3 | 0 | 18 | 26 | 39 | 99 |
-  | `docks_min` | 30.9 | 20.3 | 0 | 18 | 26 | 39 | 99 |
-  | `docks_max` | 31.0 | 20.4 | 0 | 18 | 27 | 39 | 99 |
-  | `capped_99` | 0.0037 | 0.060 | 0 | 0 | 0 | 0 | 1 |
-  | `AvailableReturnBikes_start` | 21.5 | 18.6 | 0 | 8 | 17 | 29 | 99 |
-  | `minutes_full` | 2.14 | 8.28 | 0 | 0 | 0 | 0 | 60 |
+  | `BikesCapacity` | 31.6 | 20.7 | 5 | 18 | 27 | 40 | 99 |
+  | `docks_start` | 30.8 | 20.1 | 0 | 18 | 26 | 39 | 99 |
+  | `docks_min` | 30.7 | 20.1 | 0 | 18 | 26 | 39 | 99 |
+  | `docks_max` | 30.9 | 20.2 | 0 | 18 | 26 | 39 | 99 |
+  | `capped_99` | 0.0036 | 0.060 | 0 | 0 | 0 | 0 | 1 |
+  | `AvailableReturnBikes_start` | 21.4 | 18.5 | 0 | 8 | 17 | 29 | 99 |
+  | `minutes_full` | 2.13 | 8.28 | 0 | 0 | 0 | 0 | 60 |
   | `exposure_return_min` | 57.9 | 8.28 | 0 | 60 | 60 | 60 | 60 |
 
-- 整小時正常營運的可用站時（N = 1,032,027）：有效暴露 > 0 共 776,359（75.2%）；整小時無車 42,413（4.1%）；整小時車數不變但有車 213,255（20.7%，比 2024 年的 13.7% 高，與 4 月起更新變稀疏有關）。`exposure_rent_min` 的第 25 百分位只有 0.07 分鐘，也反映了這一點。
-- 還車端（同一批站時）：未曾滿站 927,595（89.9%）；部分時間滿站 99,827（9.7%）；整小時滿站 4,605（0.4%），這種站時的 `exposure_return_min` = 0。
-- 實際運作 vs. 官方車柱數（整小時正常營運、`capped_99 == 0`，N = 1,028,256）：22.4% 的站時整點實際運作車柱數少於官方，平均少 0.79 個；小時內實際運作車柱數有變動的占 4.0%。
-- 可用站時最少的站：`羅斯福路三段283巷` 1,982、`和平東路二段90巷` 7,339、`臺大人文館` 7,858、`臺大獸醫館南側` 8,246、`臺大立體機車停車場` 8,613。
-- SHA-256：`1532b91fc70e08dc3aa54248435a7b7dc0d3cf955743308fb8558a8225a15ffc`
+- 整小時正常營運的可用站時（N = 1,051,695）：有效暴露 > 0 共 790,483（75.2%）；整小時無車 42,887（4.1%）；整小時車數不變但有車 218,325（20.8%，比 2024 年的 13.8% 高，與 4 月起更新變稀疏有關）。`exposure_rent_min` 的第 25 百分位只有 0.07 分鐘，也反映了這一點。
+- 還車端（同一批站時）：未曾滿站 945,865（89.9%）；部分時間滿站 101,082（9.6%）；整小時滿站 4,748（0.5%），這種站時的 `exposure_return_min` = 0。
+- 實際運作 vs. 官方車柱數（整小時正常營運、`capped_99 == 0`，N = 1,047,924）：22.3% 的站時整點實際運作車柱數少於官方，平均（含相等的站時）少 0.77 個；小時內實際運作車柱數有變動的占 4.0%。
+- 可用站時最少的站：`羅斯福路三段283巷` 1,982、`臺科大側門(基隆路四段73巷)` 2,312（2025-09-26 起）、`和平東路二段90巷` 7,339、`臺大人文館` 7,858、`臺大獸醫館南側` 8,246。
+- SHA-256：`b3e4f6f390d68a3dcb48ebdfc2cab37a18f784e610241a2025394b5a46cfe9d5`
