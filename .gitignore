@@ -15,3 +15,6 @@ data/temp/*
 *.blg
 *.bcf
 *.run.xml
+
+# >100 MB generated cache (exceeds GitHub single-file limit; reproducible via exposure_ablation_engine.py)
+finding/demand_modeling/test/outputs_benchmark/exposure_artifacts/exp_06_train_test_predictions_key.parquet
