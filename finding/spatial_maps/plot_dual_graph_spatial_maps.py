@@ -60,22 +60,29 @@ SPATIAL_DIR = PROJECT_ROOT / "data" / "processed" / "spatial"
 OSM_CACHE_DIR = SPATIAL_DIR / "osm_pbf_cache"
 
 SPORTS_CENTER_LAT, SPORTS_CENTER_LON = 25.02166, 121.53608
-HALO_W = [pe.withStroke(linewidth=2.6, foreground="white", alpha=0.92)]
-HALO_THIN = [pe.withStroke(linewidth=2.0, foreground="white", alpha=0.90)]
+# Translucent white pill background for map labels — completely avoids PDF Type 0 CJK
+# path_effects stroke artifacts under pdf.fonttype=42 across Poppler/XeLaTeX/Preview.
+LABEL_BBOX = dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85)
+TIGHT_BBOX = dict(boxstyle="round,pad=0.10", fc="white", ec="none", alpha=0.82)
 
 
 def setup_latex_style_font() -> str:
-    """Configure LaTeX-matching serif CJK + STIX mathematical typography."""
+    """Configure unified modern sans-serif Traditional Chinese + STIXSans typography.
+
+    Matches generate_report_figures.py (LiHei Pro + STIXSans, pdf.fonttype=42)
+    so every spatial map and statistical chart shares identical visual hierarchy.
+    Note: PingFang.ttc breaks glyph IDs under matplotlib pdf.fonttype=42; LiHei Pro
+    and Heiti TC embed cleanly as Type 0 subsets with crisp Traditional Chinese.
+    """
     candidates = [
-        "Songti TC", "STSong", "Noto Serif CJK TC", "Songti SC",
-        "PingFang TC", "Arial Unicode MS",
+        "LiHei Pro", "Heiti TC", "Apple LiGothic", "Noto Sans CJK TC",
     ]
     available = {f.name for f in font_manager.fontManager.ttflist}
     chosen = next((n for n in candidates if n in available), "DejaVu Sans")
     plt.rcParams.update({
-        "font.family": "serif",
-        "font.serif": [chosen, "Times New Roman", "STIXGeneral", "DejaVu Serif"],
-        "mathtext.fontset": "stix",
+        "font.family": "sans-serif",
+        "font.sans-serif": [chosen, "Helvetica Neue", "DejaVu Sans"],
+        "mathtext.fontset": "stixsans",
         "axes.unicode_minus": False,
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
@@ -196,14 +203,14 @@ def draw_clean_scalebar(ax, MAP_W: int, MAP_H: int, m_per_px: float,
     ax.text(
         0.5 * (x0 + x1), y0 - 11.0, r"$500\,\mathrm{m}$",
         ha="center", va="bottom", fontsize=8.0, color="#1a1a1a",
-        zorder=9.5, path_effects=HALO_W,
+        zorder=9.5, bbox=TIGHT_BBOX,
     )
 
 
 def add_borderless_colorbar(fig, cmap, norm, ticks, ticklabels, title: str,
                             left: float = 0.725, bottom: float = 0.050,
                             width: float = 0.240, height: float = 0.017) -> None:
-    """Place a sleek horizontal colorbar directly on the map with zero white background card."""
+    """Place a sleek horizontal colorbar directly on the map with crisp dark typography."""
     cax = fig.add_axes([left, bottom, width, height])
     cax.set_facecolor("none")
     cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal")
@@ -212,9 +219,7 @@ def add_borderless_colorbar(fig, cmap, norm, ticks, ticklabels, title: str,
     cb.set_ticks(ticks)
     cb.set_ticklabels(ticklabels)
     cb.ax.tick_params(labelsize=7.2, length=2.8, width=0.65, pad=2.0, colors="#1a1a1a")
-    for lbl in cb.ax.get_xticklabels():
-        lbl.set_path_effects(HALO_W)
-    cb.ax.set_title(title, fontsize=7.8, color="#1a1a1a", pad=4.0, path_effects=HALO_W)
+    cb.ax.set_title(title, fontsize=7.8, color="#1a1a1a", pad=4.5, bbox=TIGHT_BBOX)
 
 
 def make_transparent_thermal_cmap() -> mcolors.LinearSegmentedColormap:
@@ -301,18 +306,18 @@ def render_map8_spatial_kernel_heatmap(rows: list[dict], meta) -> None:
     ]:
         r_px = r_m / m_per_px
         ax.add_patch(Circle((sc_px, sc_py), r_px, facecolor="none", edgecolor=teal, lw=lw, ls=ls, alpha=0.90, zorder=5.0))
-        ang = math.radians(-132)
+        ang = math.radians(-155)
         ax.text(
-            sc_px + r_px * math.cos(ang), sc_py + r_px * math.sin(ang), lbl,
-            fontsize=7.2, color=teal, ha="right", va="bottom", zorder=6.5, path_effects=HALO_W,
+            sc_px + r_px * math.cos(ang) - 6, sc_py + r_px * math.sin(ang), lbl,
+            fontsize=7.3, color=teal, ha="right", va="center", zorder=6.5, bbox=TIGHT_BBOX,
         )
     ax.scatter([sc_px], [sc_py], s=78, marker="*", color=teal, edgecolor="white", lw=0.8, zorder=7.2)
     ax.annotate(
         "臺大綜合體育館\n" + r"$K_{\mathrm{venue}}(d)=e^{-d/300}$",
-        xy=(sc_px, sc_py), xytext=(sc_px - 290, sc_py - 235),
+        xy=(sc_px, sc_py), xytext=(sc_px - 220, sc_py - 295),
         fontsize=7.6, color="#004d40", ha="center",
-        arrowprops=dict(arrowstyle="->", color=teal, lw=1.0, connectionstyle="arc3,rad=0.14"),
-        zorder=8.0, path_effects=HALO_W,
+        arrowprops=dict(arrowstyle="->", color=teal, lw=1.05, connectionstyle="arc3,rad=0.14"),
+        zorder=8.0, bbox=LABEL_BBOX,
     )
 
     # Concentric circles B: MRT Tech Bldg L_geo Gaussian smoothing kernel
@@ -328,14 +333,14 @@ def render_map8_spatial_kernel_heatmap(rows: list[dict], meta) -> None:
         ang = math.radians(ang_deg)
         ax.text(
             tech["px"] + r_px * math.cos(ang) + 8, tech["py"] + r_px * math.sin(ang), lbl,
-            fontsize=7.2, color=navy, ha="left", va="center", zorder=6.5, path_effects=HALO_W,
+            fontsize=7.2, color=navy, ha="left", va="center", zorder=6.5, bbox=TIGHT_BBOX,
         )
     ax.annotate(
         "捷運科技大樓站\n" + r"$W_{\mathrm{geo}}(d)=e^{-\frac{1}{2}(d/320)^2}$",
         xy=(tech["px"], tech["py"]), xytext=(2160, 125),
         fontsize=7.6, color="#102960", ha="center",
         arrowprops=dict(arrowstyle="->", color=navy, lw=1.0, connectionstyle="arc3,rad=0.12"),
-        zorder=8.0, path_effects=HALO_W,
+        zorder=8.0, bbox=LABEL_BBOX,
     )
 
     # Plot 123 stations
@@ -364,7 +369,7 @@ def render_map8_spatial_kernel_heatmap(rows: list[dict], meta) -> None:
             lbl, xy=(r["px"], r["py"]), xytext=(r["px"] + dx, r["py"] + dy),
             fontsize=7.4, color="#260c0c",
             arrowprops=dict(arrowstyle="-", color="#7a1c1c", lw=0.75, alpha=0.75),
-            zorder=7.5, path_effects=HALO_W,
+            zorder=7.5, bbox=LABEL_BBOX,
         )
 
     # Bottom-left sleek scientific inset (minimal spines, no bulky card)
@@ -464,7 +469,7 @@ def render_map9_split(rows: list[dict], meta) -> None:
         ax.add_patch(Circle((sc_px, sc_py), r_px, facecolor="none", edgecolor="#00695c", lw=1.15, ls=ls, alpha=0.82, zorder=2.5))
         ang = math.radians(-115)
         ax.text(sc_px + r_px * math.cos(ang), sc_py + r_px * math.sin(ang) - 6, lbl,
-                fontsize=7.2, color="#00695c", ha="right", va="bottom", zorder=6.5, path_effects=HALO_W)
+                fontsize=7.2, color="#00695c", ha="right", va="bottom", zorder=6.5, bbox=TIGHT_BBOX)
 
     segs_g, widths_g, cols_g = [], [], []
     N = len(rows)
@@ -487,15 +492,15 @@ def render_map9_split(rows: list[dict], meta) -> None:
     ax.annotate(
         "辛亥新生路口 — 凝態館南側\n" + rf"$d={d_ab:.0f}\,\mathrm{{m}},\; W_{{\mathrm{{geo}}}}={wg_ab:.2f}$",
         xy=((pxs[idx_a] + pxs[idx_b]) / 2, (pys[idx_a] + pys[idx_b]) / 2),
-        xytext=(360, 290), fontsize=7.8, color="#7f1d1d", ha="center",
-        arrowprops=dict(arrowstyle="->", color="#c62828", lw=1.1, connectionstyle="arc3,rad=0.16"),
-        zorder=8.5, path_effects=HALO_W,
+        xytext=(460, 315), fontsize=7.8, color="#7f1d1d", ha="center",
+        arrowprops=dict(arrowstyle="->", color="#c62828", lw=1.1, connectionstyle="arc3,rad=0.15"),
+        zorder=8.5, bbox=LABEL_BBOX,
     )
     ax.annotate(
-        "臺大綜合體育館", xy=(sc_px, sc_py), xytext=(sc_px + 205, sc_py - 210),
+        "臺大綜合體育館", xy=(sc_px, sc_py), xytext=(sc_px + 225, sc_py - 215),
         fontsize=7.6, color="#004d40", ha="left",
         arrowprops=dict(arrowstyle="->", color="#00695c", lw=0.95, connectionstyle="arc3,rad=-0.12"),
-        zorder=8.5, path_effects=HALO_W,
+        zorder=8.5, bbox=LABEL_BBOX,
     )
     draw_clean_scalebar(ax, MAP_W, MAP_H, m_per_px, x_right_frac=0.965, y_bottom_frac=0.055)
 
@@ -552,10 +557,10 @@ def render_map9_split(rows: list[dict], meta) -> None:
     )
     ax.annotate(
         "辛亥新生路口" + rf" ($+0.87$) vs. 凝態館南側 ($-0.79$)" + "\n" + rf"$W_{{\mathrm{{func}}}}={wf_ab:.2f}\approx 0$",
-        xy=(mid_x, mid_y), xytext=(430, 290),
+        xy=(mid_x, mid_y), xytext=(490, 295),
         fontsize=7.6, color="#1a1a1a", ha="center",
         arrowprops=dict(arrowstyle="->", color="#222222", lw=1.05, connectionstyle="arc3,rad=0.14"),
-        zorder=8.5, path_effects=HALO_W,
+        zorder=8.5, bbox=LABEL_BBOX,
     )
 
     for prefix, lbl, col_b, (dx, dy) in [
@@ -569,7 +574,7 @@ def render_map9_split(rows: list[dict], meta) -> None:
                 lbl, xy=(m["px"], m["py"]), xytext=(m["px"] + dx, m["py"] + dy),
                 fontsize=7.5, color=col_b,
                 arrowprops=dict(arrowstyle="->", color=col_b, lw=0.9),
-                zorder=8.0, path_effects=HALO_W,
+                zorder=8.0, bbox=LABEL_BBOX,
             )
 
     # Parallel bottom-right scale bar + horizontal colorbar (zero white box)
@@ -812,13 +817,18 @@ def render_map10_split(rows: list[dict], meta) -> None:
     ax.add_collection(LineCollection(net_segs, colors="#5482a9", linewidths=0.32, alpha=0.22, zorder=2.0))
     ax.scatter(pxs, pys, s=14, facecolor="white", edgecolor="#333333", lw=0.65, zorder=4.0)
 
+    # Non-crossing callout geometry (zero intersecting leader lines!):
+    #   - Green (博雅館 → 人文館, mid-left campus ~1070,930) -> upper-left (580, 740)
+    #   - Blue  (公館 3 號 → 1 號, lower-left ~960,1300)     -> lower-left (480, 1340)
+    #   - Red   (公館 3 號 → 大一女, lower-left ~1000,1270)  -> lower-center-right (1580, 1410)
+    #   - Purple(博理館 → 黑森林, upper-right ~1770,810)     -> upper-right (1910, 440)
     diag_pairs = [
-        ("捷運公館站(3號出口)", "捷運公館站(1號出口)", "#1565c0", (420, 320), "公館 3 號 → 1 號"),
-        ("臺大博雅館西側", "臺大人文館", "#2e7d32", (420, 1340), "博雅館 → 人文館"),
-        ("臺大博理館西側", "臺大黑森林西側", "#6a1b9a", (1840, 260), "博理館 → 黑森林"),
-        ("捷運公館站(3號出口)", "臺大大一女餐廳廣場", "#c62828", (1680, 1390), "公館 3 號 → 大一女（校牆繞行）"),
+        ("捷運公館站(3號出口)", "捷運公館站(1號出口)", "#1565c0", (480, 1340), "公館 3 號 → 1 號", 0.10),
+        ("臺大博雅館西側", "臺大人文館", "#2e7d32", (560, 650), "博雅館 → 人文館", -0.10),
+        ("臺大博理館西側", "臺大黑森林西側", "#6a1b9a", (1900, 440), "博理館 → 黑森林", 0.08),
+        ("捷運公館站(3號出口)", "臺大大一女餐廳廣場", "#c62828", (1580, 1410), "公館 3 號 → 大一女（校牆繞行）", -0.10),
     ]
-    for na, nb, col, txt_pos, short_lbl in diag_pairs:
+    for na, nb, col, txt_pos, short_lbl, rad in diag_pairs:
         i, j = name_to_idx[na], name_to_idx[nb]
         de, dn = d_eucl[i, j], d_net[i, j]
         ax.plot([pxs[i], pxs[j]], [pys[i], pys[j]], color=col, ls="--", lw=1.25, alpha=0.68, zorder=5.0)
@@ -826,16 +836,20 @@ def render_map10_split(rows: list[dict], meta) -> None:
         path_px = [to_px(*xy_m_to_ll(p[0], p[1])) for p in path_nodes]
         xs_p = [pxs[i]] + [p[0] for p in path_px] + [pxs[j]]
         ys_p = [pys[i]] + [p[1] for p in path_px] + [pys[j]]
-        ax.plot(xs_p, ys_p, color=col, lw=2.8, alpha=0.95, zorder=6.2,
-                path_effects=[pe.withStroke(linewidth=4.2, foreground="white", alpha=0.88)])
+        ax.plot(xs_p, ys_p, color="white", lw=4.4, alpha=0.88, zorder=6.0)
+        ax.plot(xs_p, ys_p, color=col, lw=2.8, alpha=0.95, zorder=6.2)
         ax.scatter([pxs[i], pxs[j]], [pys[i], pys[j]], s=56, facecolor=col, edgecolor="white", lw=1.1, zorder=7.0)
         mx, my = xs_p[len(xs_p) // 2], ys_p[len(ys_p) // 2]
         ax.annotate(
             f"{short_lbl}\n" + rf"${de:.0f}\to {dn:.0f}\,\mathrm{{m}}\;({dn/de:.2f}\times)$",
             xy=(mx, my), xytext=txt_pos,
-            fontsize=7.6, color=col, ha="center",
-            arrowprops=dict(arrowstyle="->", color=col, lw=1.0),
-            zorder=8.5, path_effects=HALO_W,
+            fontsize=7.7, color=col, ha="center",
+            arrowprops=dict(
+                arrowstyle="->", color=col, lw=1.1,
+                connectionstyle=f"arc3,rad={rad}",
+                shrinkA=4, shrinkB=6,
+            ),
+            zorder=8.5, bbox=LABEL_BBOX,
         )
 
     draw_clean_scalebar(ax, MAP_W, MAP_H, m_per_px, x_right_frac=0.965, y_bottom_frac=0.055)
@@ -874,7 +888,7 @@ def render_map10_split(rows: list[dict], meta) -> None:
         "臺大綜合體育館", xy=(sc_px, sc_py), xytext=(sc_px + 185, sc_py - 125),
         fontsize=7.6, color="#004d40", ha="left",
         arrowprops=dict(arrowstyle="->", color="#004d40", lw=0.95),
-        zorder=8.5, path_effects=HALO_W,
+        zorder=8.5, bbox=LABEL_BBOX,
     )
 
     by_sid = {r["station_id"]: i for i, r in enumerate(rows)}
@@ -890,7 +904,7 @@ def render_map10_split(rows: list[dict], meta) -> None:
                 c_lbl, xy=(pxs[ri], pys[ri]), xytext=(pxs[ri] + dx, pys[ri] + dy),
                 fontsize=7.5, color="#b71c1c", ha="center",
                 arrowprops=dict(arrowstyle="->", color="#e53935", lw=1.0),
-                zorder=8.5, path_effects=HALO_W,
+                zorder=8.5, bbox=LABEL_BBOX,
             )
 
     draw_clean_scalebar(ax, MAP_W, MAP_H, m_per_px, x_right_frac=0.965, y_bottom_frac=0.125)
@@ -910,7 +924,7 @@ def render_map10_split(rows: list[dict], meta) -> None:
 
 def main() -> None:
     chosen = setup_latex_style_font()
-    print(f"LaTeX-style font: {chosen} + STIX mathtext")
+    print(f"Unified sans-serif font: {chosen} + STIXSans mathtext")
     rows, meta = load_projection_and_data()
     print(f"Loaded {len(rows)} stations, canvas={meta[0]}x{meta[1]}px, m/px={meta[2]:.4f}")
     render_map8_spatial_kernel_heatmap(rows, meta)

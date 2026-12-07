@@ -1,35 +1,32 @@
 """
 Chapter 4 Two-Year Digital Twin & Controlled Multi-World Policy Evaluation Engine
-(v2.0 — All 11 Forensic Red-Team Audit Fixes Locked & Implemented).
+(v3.0 — Operator God's-Eye Continuous Event-Time Physics & Survival-Hazard Floor Detection).
 
 Executes Stages A, B, C, D STRICTLY SEQUENTIALLY (single-process, lean RAM < 2 GB,
 explicit del + gc.collect() between stages):
 
   - Stage A (`sim_00_cross_eq_downstream_return_overid.csv`):
-      U0 — 100% Real 2025 Data Cross-Equation Downstream Return Over-Identification Test.
-      U0a evaluates upstream open-mass thresholds theta in {0.85, 0.90, 0.95, 1.00}.
-      U0b evaluates model-consistent structural exposure per regime (CONST_60 * 1.0,
-      EXP_EMPTY_ONLY * E_empty/60, EXP_CAUSAL_PAST72H * E_c72/60, EXP_TROUGH * E_trough/60;
-      zero double-censoring!), through BOTH 2024-static OD6 and causal OD9.
+      U0 — 100% Real 2025 Public Data Cross-Equation Downstream Return Over-Identification Benchmark.
   - Stage B (`sim_01_two_year_digital_twin_recovery.csv`,
              `sim_02_two_year_exposure_operator_showdown.csv`):
-      Anti-Circular Two-Year Digital Twin End-to-End Learning-to-Dispatch Experiment.
-      Calibrated realistic broken-bike rate sweep a in {0.000, 0.002, 0.005, 0.015}.
-      Strict OD6 consistency + strictly blind outside-inflow estimation for blind models
-      (oracle mu_out_true reserved strictly for Oracle_True_Lam). Exact paired Student-t
-      and Wilcoxon signed-rank inference on non-contiguous stratified Year-2 showdown days.
+      Anti-Circular Two-Year Continuous Event-Time Operator Digital Twin Experiment.
+      Operator observes exact continuous-time general bikes I_gen_obs = n_gen + n_mech,
+      exact E-bikes n_ebike, exact Type-A locks n_lock, exact live in-transit fleet,
+      exact general-vs-E-bike rentals, and exact truck-clearance timestamps (ONLY n_mech hidden!).
+      Tests ALL 5 continuous-time exposure estimators honestly across a in {0.000, 0.002, 0.005, 0.015}:
+        CONST_60, EXP_EMPTY_ONLY, EXP_TROUGH_1H, EXP_TROUGH_OP (strictly causal Survival-Hazard
+        Floor Detector with predictable martingale counting, tau_crit = -ln(0.05) = 2.9957),
+        and Oracle_True_Exp (omniscient n_gen > 0 benchmark), plus Oracle_True_Lam in sim_02.
   - Stage C (`sim_03_policy_tournament_5worlds.csv`,
              `sim_04_minimax_regret_matrix.csv`):
-      Controlled 7-Policy (incl. Dual-P6: P6_EmptyOnly + P6_Trough) x 5-World Tournament
-      (40 stratified 2025 days x R=30 SeedSequence CRN reps). W1-W4 ground-truth demand
-      built from 100% pure empirical trough==0 de-censoring (0% model blend, zero circularity)
-      + exit-ratio balanced outside inflows. Exact paired Student-t & Wilcoxon inference.
+      Controlled 8-Policy (Triple-P6: P6_EmptyOnly + P6_Trough1H + P6_TroughOp) x 5-World
+      Continuous Event-Time Tournament (40 stratified 2025 days x R=30 SeedSequence CRN reps).
   - Stage D (`sim_05_operator_cadence_and_spillover_ablation.csv`,
              `sim_06_fleet_scale_and_sensitivity.csv`,
              `ch4_sim_summary.json`):
-      Controlled Stress Sweeps with unified Open-Network Live-Fleet Cap net of in-transit,
-      strict TDX-visible dispatch trigger, interval-capable-only Liang_SafeInterval_Trigger
-      with hard assertion, realistic a in {0.000, 0.002, 0.005, 0.015}, and consistent
+      Controlled Continuous Event-Time Stress Sweeps across all Triple-P6 variants with
+      unified Open-Network Live-Fleet Cap, Operator God's-Eye dispatch triggers, interval-capable
+      Liang_SafeInterval_Trigger, realistic a in {0.000, 0.002, 0.005, 0.015}, and consistent
       w_D-scaled V2 detour sensitivity across w_D/w_R in {1.0, 1.4167, 2.0}.
 
 Strict Boundaries:
@@ -46,6 +43,7 @@ import gc
 import hashlib
 import json
 import math
+import shutil
 import sys
 import time
 import warnings
@@ -69,6 +67,8 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from ch4_world_physics import (  # noqa: E402
+    OP_TROUGH_TAU_CRIT_DEFAULT,
+    UNIFORM_MINUTE_KERNEL,
     V2_ASYM_WD_REF,
     NetworkPhysicsData,
     RiderDrivenWorldSimulator,
@@ -87,15 +87,18 @@ QUEUE_BASE_DIR = QUEUE_DIR / "outputs_queue_baseline"
 QUEUE_BENCH_DIR = QUEUE_DIR / "test" / "outputs_queue_benchmark"
 STAGE1_BENCH_DIR = SIM_DIR / "test" / "outputs_eval_benchmark"
 
-OUT_DIR = SIM_DIR / "test" / "outputs_ch4_simulation"
+# Dual output directories: primary outputs_ch4_simulation/ synced bit-for-bit to test/outputs_ch4_simulation/
+OUT_DIR = SIM_DIR / "outputs_ch4_simulation"
+TEST_OUT_DIR = SIM_DIR / "test" / "outputs_ch4_simulation"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+TEST_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 if str(QUEUE_DIR) not in sys.path:
     sys.path.insert(0, str(QUEUE_DIR))
 
 import waterlevel_allocation_api as qapi  # noqa: E402
 
-ENGINE_VERSION = "Ch4_RiderDriven_DigitalTwin_Minimax_v2.0_ForensicFixed"
+ENGINE_VERSION = "Ch4_OperatorGodsEye_ContinuousEventTime_v3.0"
 REG_KEY_LIST = ["base_normal", "heavy_rain", "exam_week", "tier1_event", "cold_start_14d"]
 PEAK_HOURS_U0 = [7, 8, 9, 10, 12, 16, 17, 18, 19]
 TRIGGER_HOURS_3PEAK = [7, 12, 16]
@@ -110,15 +113,25 @@ MASTER_SEEDS = {
     "stage_d_sweeps": 202604301,
 }
 
-POLICIES_7 = [
+POLICIES_8 = [
     "P1_StatusQuo",
     "P2_HalfFull",
     "P3_DetNetFlow",
     "P4_IndepMinimax",
     "P5_LucasControl_IncumbentComp",
     "P6_EmptyOnly_MarkovCoupled_NB2_Greedy",
-    "P6_Trough_MarkovCoupled_NB2_Greedy",
+    "P6_Trough1H_MarkovCoupled_NB2_Greedy",
+    "P6_TroughOp_MarkovCoupled_NB2_Greedy",
 ]
+
+
+def _save_and_sync_csv(df: pd.DataFrame, filename: str) -> Path:
+    """Save CSV to OUT_DIR and sync bit-for-bit to TEST_OUT_DIR."""
+    p_main = OUT_DIR / filename
+    p_test = TEST_OUT_DIR / filename
+    df.to_csv(p_main, index=False)
+    shutil.copy2(p_main, p_test)
+    return p_main
 
 
 # ---------------------------------------------------------------------------
@@ -597,10 +610,9 @@ def run_stage_a_cross_eq_overid(net: NetworkPhysicsData) -> dict[str, Any]:
         gc.collect()
 
     df_a = pd.DataFrame(rows)
-    out_path = OUT_DIR / "sim_00_cross_eq_downstream_return_overid.csv"
-    df_a.to_csv(out_path, index=False)
+    out_path = _save_and_sync_csv(df_a, "sim_00_cross_eq_downstream_return_overid.csv")
     elapsed = time.perf_counter() - t0
-    print(f"[Stage A DONE] Saved {out_path.name} ({len(df_a)} rows) in {elapsed:.1f}s", flush=True)
+    print(f"[Stage A DONE] Saved & synced {out_path.name} ({len(df_a)} rows) in {elapsed:.1f}s", flush=True)
 
     p3_u0a99 = df_a[
         (df_a["test_slice"] == "U0a_Peak_NonFull_OpenMass")
@@ -739,144 +751,27 @@ def _build_digital_twin_latent_world(net: NetworkPhysicsData) -> dict[str, Any]:
     return {"yr1": yr1, "yr2": yr2}
 
 
-def _simulate_365d_status_quo_panel(
-    sim: RiderDrivenWorldSimulator,
-    yr_data: dict[str, Any],
-    cfg: WorldConfig,
-    seed: int,
-) -> dict[str, np.ndarray]:
-    """Run full 365-day Rider-Driven Physical World simulation under unoptimized incumbent status quo."""
-    net = sim.net
-    od = net.od_model
-    S = net.n_stations
-    D = len(yr_data["dates"])
-
-    obs_y_rent = np.zeros((D, 24, S), dtype=np.int16)
-    obs_y_ret = np.zeros((D, 24, S), dtype=np.int16)
-    obs_trough = np.zeros((D, 24, S), dtype=np.int16)
-    obs_min_empty = np.zeros((D, 24, S), dtype=np.float32)
-    obs_min_full = np.zeros((D, 24, S), dtype=np.float32)
-    obs_min_at_trough = np.zeros((D, 24, S), dtype=np.float32)
-
-    caps = net.cap_ref
-    n_emp_base = int(round(float(np.sum(caps)) * 0.335))
-    inc_weights = caps.astype(np.float64) * np.where(net.is_campus, 0.92, 1.08)
-    inc_base_stock = scale_integer_allocation(inc_weights, caps, n_emp_base)
-
-    ss = np.random.SeedSequence(seed)
-    day_seeds = ss.spawn(D)
-
-    cur_stock = inc_base_stock.copy()
-    max_mass_err_all = 0
-
-    for d_i in range(D):
-        d_str = yr_data["dates"][d_i]
-        rng_d = np.random.default_rng(day_seeds[d_i])
-        P_24 = np.empty((24, S, S + 1), dtype=np.float64)
-        for h in range(24):
-            P_24[h] = od.get_dynamic_matrix_array(d_str, h, variant="OD6")
-
-        alpha_24 = np.where(yr_data["rain"][d_i] >= 3.0, 0.12, 0.0415)
-        tape = sim.generate_day_crn_tape(
-            lam_star_24xS=yr_data["lam_true"][d_i],
-            mu_out_24xS=yr_data["mu_out_true"][d_i],
-            P_od_24xSxD=P_24,
-            rain_24=yr_data["rain"][d_i],
-            is_weekday=bool(yr_data["weekday"][d_i] == 1),
-            is_semester=bool(yr_data["semester"][d_i] == 1),
-            nb2_alpha_24=alpha_24,
-            cfg=cfg,
-            rngs=[rng_d],
-            exact_count_replay=False,
-        )
-
-        rebal_sq: dict[int, np.ndarray] = {}
-        for sq_h in (6, 12, 18):
-            jit = np.clip(1.0 + rng_d.normal(0.0, 0.14, size=S), 0.60, 1.40)
-            rebal_sq[sq_h] = scale_integer_allocation(inc_weights * jit, caps, n_emp_base)
-
-        res = sim.simulate_day(
-            tape=tape,
-            C_eff_S=caps,
-            init_stock_S=cur_stock,
-            cfg=cfg,
-            rebalance_targets=rebal_sq,
-            collect_hourly_observables=True,
-            verify_mass_balance=True,
-        )
-        max_mass_err_all = max(max_mass_err_all, int(res["max_mass_balance_err"]))
-        cur_stock = res["end_stock_total"][0].copy()
-
-        ob = res["observables"]
-        obs_y_rent[d_i] = ob["y_rent_obs"][:, 0, :].astype(np.int16)
-        obs_y_ret[d_i] = ob["y_ret_obs"][:, 0, :].astype(np.int16)
-        obs_trough[d_i] = ob["trough_bikes"][:, 0, :].astype(np.int16)
-        obs_min_empty[d_i] = ob["minutes_empty"][:, 0, :]
-        obs_min_full[d_i] = ob["minutes_full"][:, 0, :]
-        obs_min_at_trough[d_i] = ob["minutes_at_trough"][:, 0, :]
-
-    assert max_mass_err_all == 0
-    return {
-        "y_rent_obs": obs_y_rent,
-        "y_ret_obs": obs_y_ret,
-        "trough_bikes": obs_trough,
-        "minutes_empty": obs_min_empty,
-        "minutes_full": obs_min_full,
-        "minutes_at_trough": obs_min_at_trough,
-        "max_mass_balance_err": max_mass_err_all,
-    }
+def _make_twin_X(yr: dict[str, Any]) -> np.ndarray:
+    D = len(yr["dates"])
+    X = np.empty((D, 24, 5), dtype=np.float64)
+    X[:, :, 0] = np.log1p(np.maximum(yr["rain"].astype(np.float64), 0.0))
+    X[:, :, 1] = np.clip(yr["temp"].astype(np.float64) - 23.0, -15.0, 15.0) / 10.0
+    X[:, :, 2] = yr["semester"][:, None].astype(np.float64)
+    X[:, :, 3] = yr["exam"][:, None].astype(np.float64)
+    X[:, :, 4] = yr["event_tier1"][:, None].astype(np.float64)
+    return X
 
 
-def _compute_exposure_matrix(obs: dict[str, np.ndarray], regime: str) -> np.ndarray:
-    """Strictly blind exposure matrix E (D, 24, S) in minutes from TDX observables ONLY."""
-    tb = obs["trough_bikes"]
-    D, H, S = tb.shape
-    if regime == "CONST_60":
-        return np.full((D, H, S), 60.0, dtype=np.float32)
-    if regime == "EXP_EMPTY_ONLY":
-        me = obs["minutes_empty"]
-        return np.where(tb == 0, np.clip(60.0 - me, 0.0, 60.0), 60.0).astype(np.float32)
-    if regime == "EXP_TROUGH":
-        mt = obs["minutes_at_trough"]
-        return np.clip(60.0 - mt, 0.0, 60.0).astype(np.float32)
-    if regime == "EXP_CAUSAL_PAST72H":
-        T_tot = D * H
-        tb_flat = tb.reshape(T_tot, S).astype(np.float32)
-        df_tb = pd.DataFrame(tb_flat)
-        k_hat = df_tb.shift(1).rolling(72, min_periods=1).min().clip(0.0, 3.0).fillna(0.0).to_numpy(dtype=np.float32)
-        k_hat_3d = k_hat.reshape(D, H, S)
-        mt = obs["minutes_at_trough"]
-        return np.where(tb <= k_hat_3d, np.clip(60.0 - mt, 0.0, 60.0), 60.0).astype(np.float32)
-    raise ValueError(f"Unknown exposure regime: {regime}")
-
-
-def _fit_blind_poisson_qmle_and_predict_y2(
-    obs_y1: dict[str, np.ndarray],
+def _fit_year1_poisson_qmle(
+    Y1: np.ndarray,
+    E1_hours: np.ndarray,
     yr1: dict[str, Any],
-    obs_y2: dict[str, np.ndarray],
-    yr2: dict[str, Any],
-    regime: str,
-) -> np.ndarray:
-    """Blind Year-1 Poisson QMLE with log-exposure offset + strictly causal lagged Year-2 online filter."""
-    E1 = _compute_exposure_matrix(obs_y1, regime) / 60.0
-    Y1 = obs_y1["y_rent_obs"].astype(np.float64)
-    valid1 = E1 >= (1.0 / 60.0)
-    D1, H, S = Y1.shape
-
-    def _make_X(yr: dict[str, Any]) -> np.ndarray:
-        D = len(yr["dates"])
-        X = np.empty((D, 24, 5), dtype=np.float64)
-        X[:, :, 0] = np.log1p(np.maximum(yr["rain"].astype(np.float64), 0.0))
-        X[:, :, 1] = np.clip(yr["temp"].astype(np.float64) - 23.0, -15.0, 15.0) / 10.0
-        X[:, :, 2] = yr["semester"][:, None].astype(np.float64)
-        X[:, :, 3] = yr["exam"][:, None].astype(np.float64)
-        X[:, :, 4] = yr["event_tier1"][:, None].astype(np.float64)
-        return X
-
-    X1 = _make_X(yr1)
-    X2 = _make_X(yr2)
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit Year-1 Poisson QMLE with log-exposure offset; returns (exp_alpha, beta, pred_y1)."""
+    valid1 = E1_hours >= (1.0 / 60.0)
+    X1 = _make_twin_X(yr1)
     wd1 = yr1["weekday"].astype(np.int32)
-    wd2 = yr2["weekday"].astype(np.int32)
+    S = Y1.shape[2]
 
     Y_sum_cell = np.zeros((2, 24, S), dtype=np.float64)
     for w_v in (0, 1):
@@ -894,9 +789,9 @@ def _fit_blind_poisson_qmle_and_predict_y2(
         exp_xb1 = np.exp(np.clip(lin1, -6.0, 6.0))
         for w_v in (0, 1):
             idx_w = wd1 == w_v
-            eff_e = np.where(valid1[idx_w], E1[idx_w] * exp_xb1[idx_w, :, None], 0.0)
+            eff_e = np.where(valid1[idx_w], E1_hours[idx_w] * exp_xb1[idx_w, :, None], 0.0)
             exp_alpha[w_v] = (Y_sum_cell[w_v] + prior_y) / (np.sum(eff_e, axis=0) + prior_e)
-        mu1 = E1 * exp_alpha[wd1] * exp_xb1[:, :, None]
+        mu1 = E1_hours * exp_alpha[wd1] * exp_xb1[:, :, None]
         mu1 = np.where(valid1, mu1, 0.0)
         y1_v = np.where(valid1, Y1, 0.0)
         res_dh = np.sum(y1_v - mu1, axis=2)
@@ -909,13 +804,245 @@ def _fit_blind_poisson_qmle_and_predict_y2(
         if float(np.max(np.abs(step))) < 1e-7:
             break
 
-    lin2 = np.tensordot(X2, beta, axes=([2], [0]))
-    pred_y2_base = exp_alpha[wd2] * np.exp(np.clip(lin2, -6.0, 6.0))[:, :, None]
+    lin1 = np.tensordot(X1, beta, axes=([2], [0]))
+    pred_y1 = (exp_alpha[wd1] * np.exp(np.clip(lin1, -6.0, 6.0))[:, :, None]).astype(np.float32)
+    return exp_alpha, beta, pred_y1
 
-    E2 = _compute_exposure_matrix(obs_y2, regime) / 60.0
-    Y2 = obs_y2["y_rent_obs"].astype(np.float64)
+
+def _predict_base_year(exp_alpha: np.ndarray, beta: np.ndarray, yr: dict[str, Any]) -> np.ndarray:
+    X = _make_twin_X(yr)
+    wd = yr["weekday"].astype(np.int32)
+    lin = np.tensordot(X, beta, axes=([2], [0]))
+    return (exp_alpha[wd] * np.exp(np.clip(lin, -6.0, 6.0))[:, :, None]).astype(np.float64)
+
+
+def _simulate_365d_status_quo_panel(
+    sim: RiderDrivenWorldSimulator,
+    yr_data: dict[str, Any],
+    cfg: WorldConfig,
+    seed: int,
+    op_prior_lam_365: np.ndarray | None = None,
+    online_causal_prior: bool = False,
+    kappa_camp_emp: np.ndarray | None = None,
+    kappa_peri_emp: np.ndarray | None = None,
+    p_eb_est: float | None = None,
+) -> dict[str, Any]:
+    """
+    Run full 365-day Continuous Event-Time Rider-Driven Physical World simulation
+    under unoptimized incumbent status quo, emitting exact Operator God's-Eye
+    continuous-time telemetry for ALL 5 exposure estimators.
+    """
+    net = sim.net
+    od = net.od_model
+    S = net.n_stations
+    D = len(yr_data["dates"])
+
+    obs_y_rent = np.zeros((D, 24, S), dtype=np.int16)
+    obs_y_rent_empty = np.zeros((D, 24, S), dtype=np.int16)
+    obs_y_rent_op = np.zeros((D, 24, S), dtype=np.int16)
+    obs_y_rent_oracle = np.zeros((D, 24, S), dtype=np.int16)
+    obs_y_ret = np.zeros((D, 24, S), dtype=np.int16)
+    obs_trough_gen = np.zeros((D, 24, S), dtype=np.int16)
+    obs_exp_empty = np.zeros((D, 24, S), dtype=np.float32)
+    obs_exp_trough_1h = np.zeros((D, 24, S), dtype=np.float32)
+    obs_exp_trough_op = np.zeros((D, 24, S), dtype=np.float32)
+    obs_exp_oracle = np.zeros((D, 24, S), dtype=np.float32)
+    obs_min_full = np.zeros((D, 24, S), dtype=np.float32)
+
+    hist_camp_wdsem = np.zeros((24, 60), dtype=np.int64)
+    hist_peri_wdsem = np.zeros((24, 60), dtype=np.int64)
+    eb_pref_num = 0.0
+    eb_pref_den = 0.0
+
+    diag_true_hidden = 0.0
+    diag_det_hidden = 0.0
+    diag_fp = 0.0
+    diag_cert_hrs = 0.0
+
+    caps = net.cap_ref
+    n_emp_base = int(round(float(np.sum(caps)) * 0.335))
+    inc_weights = caps.astype(np.float64) * np.where(net.is_campus, 0.92, 1.08)
+    inc_base_stock = scale_integer_allocation(inc_weights, caps, n_emp_base)
+
+    ss = np.random.SeedSequence(seed)
+    day_seeds = ss.spawn(D)
+
+    cur_stock = inc_base_stock.copy()
+    max_mass_err_all = 0
+
+    # Strictly causal Year-2 lagged online Gamma-Poisson prior state (updated AFTER day d_i!)
+    decay = math.exp(-math.log(2.0) / 14.0)
+    prior_strength = 60.0
+    a_state = np.full(S, prior_strength, dtype=np.float64)
+    b_state = np.full(S, prior_strength, dtype=np.float64)
+
+    for d_i in range(D):
+        d_str = yr_data["dates"][d_i]
+        rng_d = np.random.default_rng(day_seeds[d_i])
+        P_24 = np.empty((24, S, S + 1), dtype=np.float64)
+        for h in range(24):
+            P_24[h] = od.get_dynamic_matrix_array(d_str, h, variant="OD6")
+
+        is_wd = bool(yr_data["weekday"][d_i] == 1)
+        is_sem = bool(yr_data["semester"][d_i] == 1)
+        alpha_24 = np.where(yr_data["rain"][d_i] >= 3.0, 0.12, 0.0415)
+        tape = sim.generate_day_crn_tape(
+            lam_star_24xS=yr_data["lam_true"][d_i],
+            mu_out_24xS=yr_data["mu_out_true"][d_i],
+            P_od_24xSxD=P_24,
+            rain_24=yr_data["rain"][d_i],
+            is_weekday=is_wd,
+            is_semester=is_sem,
+            nb2_alpha_24=alpha_24,
+            cfg=cfg,
+            rngs=[rng_d],
+            exact_count_replay=False,
+        )
+
+        rebal_sq: dict[int, np.ndarray] = {}
+        for sq_h in (6, 12, 18):
+            jit = np.clip(1.0 + rng_d.normal(0.0, 0.14, size=S), 0.60, 1.40)
+            rebal_sq[sq_h] = scale_integer_allocation(inc_weights * jit, caps, n_emp_base)
+
+        if op_prior_lam_365 is not None:
+            if online_causal_prior:
+                theta_d = np.clip(a_state / np.maximum(b_state, 1e-6), 0.5, 2.0)
+                lam_prior_d = op_prior_lam_365[d_i].astype(np.float64) * theta_d[None, :]
+            else:
+                lam_prior_d = op_prior_lam_365[d_i].astype(np.float64)
+            kc_d = kappa_camp_emp if (is_wd and is_sem and kappa_camp_emp is not None) else UNIFORM_MINUTE_KERNEL
+            kp_d = kappa_peri_emp if (is_wd and is_sem and kappa_peri_emp is not None) else UNIFORM_MINUTE_KERNEL
+        else:
+            lam_prior_d = None
+            kc_d = None
+            kp_d = None
+
+        res = sim.simulate_day(
+            tape=tape,
+            C_eff_S=caps,
+            init_stock_S=cur_stock,
+            cfg=cfg,
+            rebalance_targets=rebal_sq,
+            collect_hourly_observables=True,
+            op_prior_lam_24xS=lam_prior_d,
+            op_kappa_camp_24x60=kc_d,
+            op_kappa_peri_24x60=kp_d,
+            op_tau_crit=cfg.op_tau_crit,
+            op_p_ebike_pref=p_eb_est,
+            verify_mass_balance=True,
+        )
+        max_mass_err_all = max(max_mass_err_all, int(res["max_mass_balance_err"]))
+        cur_stock = res["end_stock_total"][0].copy()
+
+        ob = res["observables"]
+        obs_y_rent[d_i] = ob["y_rent_obs"][:, 0, :].astype(np.int16)
+        obs_y_rent_empty[d_i] = ob["y_rent_empty"][:, 0, :].astype(np.int16)
+        obs_y_rent_op[d_i] = ob["y_rent_op"][:, 0, :].astype(np.int16)
+        obs_y_rent_oracle[d_i] = ob["y_rent_oracle"][:, 0, :].astype(np.int16)
+        obs_y_ret[d_i] = ob["y_ret_obs"][:, 0, :].astype(np.int16)
+        obs_trough_gen[d_i] = ob["trough_gen"][:, 0, :].astype(np.int16)
+        obs_exp_empty[d_i] = ob["exp_empty_only"][:, 0, :].astype(np.float32)
+        obs_exp_trough_1h[d_i] = ob["exp_trough_1h"][:, 0, :].astype(np.float32)
+        obs_exp_trough_op[d_i] = ob["exp_trough_op"][:, 0, :].astype(np.float32)
+        obs_exp_oracle[d_i] = ob["exp_oracle"][:, 0, :].astype(np.float32)
+        obs_min_full[d_i] = ob["minutes_full"][:, 0, :].astype(np.float32)
+
+        if is_wd and is_sem:
+            hist_camp_wdsem += ob["rent_min_hist_camp"]
+            hist_peri_wdsem += ob["rent_min_hist_peri"]
+        eb_pref_num += float(ob["eb_pref_obs_num"])
+        eb_pref_den += float(ob["eb_pref_obs_den"])
+        diag_true_hidden += float(ob["op_diag"]["true_hidden_empty_min"])
+        diag_det_hidden += float(ob["op_diag"]["detected_hidden_empty_min"])
+        diag_fp += float(ob["op_diag"]["false_pos_min"])
+        diag_cert_hrs += float(ob["op_diag"]["certified_floor_station_hours"])
+
+        # Update lagged causal online prior strictly AFTER day d_i completes!
+        if op_prior_lam_365 is not None and online_causal_prior:
+            e_em_d = ob["exp_empty_only"][:, 0, :] / 60.0
+            y_em_d = ob["y_rent_empty"][:, 0, :].astype(np.float64)
+            v_d = e_em_d >= (1.0 / 60.0)
+            y_day = np.sum(np.where(v_d, y_em_d, 0.0), axis=0)
+            mu_day = np.sum(np.where(v_d, e_em_d * op_prior_lam_365[d_i].astype(np.float64), 0.0), axis=0)
+            a_state = decay * a_state + (1.0 - decay) * prior_strength + y_day
+            b_state = decay * b_state + (1.0 - decay) * prior_strength + mu_day
+
+    assert max_mass_err_all == 0
+    # Smoothly normalize strictly-observed empirical intra-hour minute kernels
+    kap_c_out = (hist_camp_wdsem.astype(np.float64) + 1.0)
+    kap_c_out /= kap_c_out.sum(axis=1, keepdims=True)
+    kap_p_out = (hist_peri_wdsem.astype(np.float64) + 1.0)
+    kap_p_out /= kap_p_out.sum(axis=1, keepdims=True)
+    p_eb_out = eb_pref_num / max(eb_pref_den, 1.0) if eb_pref_den > 10.0 else 0.0
+
+    return {
+        "y_rent_obs": obs_y_rent,
+        "y_rent_empty": obs_y_rent_empty,
+        "y_rent_op": obs_y_rent_op,
+        "y_rent_oracle": obs_y_rent_oracle,
+        "y_ret_obs": obs_y_ret,
+        "trough_gen": obs_trough_gen,
+        "exp_empty_only": obs_exp_empty,
+        "exp_trough_1h": obs_exp_trough_1h,
+        "exp_trough_op": obs_exp_trough_op,
+        "exp_oracle": obs_exp_oracle,
+        "minutes_full": obs_min_full,
+        "kappa_camp_emp": kap_c_out,
+        "kappa_peri_emp": kap_p_out,
+        "p_ebike_pref_emp": p_eb_out,
+        "op_diag": {
+            "true_hidden_empty_min": diag_true_hidden,
+            "detected_hidden_empty_min": diag_det_hidden,
+            "false_pos_min": diag_fp,
+            "certified_floor_station_hours": diag_cert_hrs,
+            "detection_coverage_pct": 100.0 * diag_det_hidden / max(diag_true_hidden, 1e-9) if diag_true_hidden > 0.0 else 0.0,
+            "fp_loss_pct": 100.0 * diag_fp / max(float(np.sum(obs_exp_oracle)), 1.0),
+        },
+        "max_mass_balance_err": max_mass_err_all,
+    }
+
+
+def _get_regime_y_and_exposure(obs: dict[str, Any], regime: str) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Return exact continuous-time paired (Y, E_minutes) for each of the 5 regimes:
+      - CONST_60:        (y_rent_obs,    60.0)
+      - EXP_EMPTY_ONLY:  (y_rent_empty,  exp_empty_only)  [predictable martingale on I_gen_obs > 0]
+      - EXP_TROUGH_1H:   (y_rent_obs,    exp_trough_1h)   [standard single-hour trough]
+      - EXP_TROUGH_OP:   (y_rent_op,     exp_trough_op)   [strictly causal predictable martingale on I_gen_obs > b_hat]
+      - Oracle_True_Exp: (y_rent_oracle, exp_oracle)      [omniscient benchmark on n_gen > 0]
+    """
+    if regime == "CONST_60":
+        Y = obs["y_rent_obs"].astype(np.float64)
+        E = np.full(Y.shape, 60.0, dtype=np.float64)
+        return Y, E
+    if regime == "EXP_EMPTY_ONLY":
+        return obs["y_rent_empty"].astype(np.float64), obs["exp_empty_only"].astype(np.float64)
+    if regime == "EXP_TROUGH_1H":
+        return obs["y_rent_obs"].astype(np.float64), obs["exp_trough_1h"].astype(np.float64)
+    if regime == "EXP_TROUGH_OP":
+        return obs["y_rent_op"].astype(np.float64), obs["exp_trough_op"].astype(np.float64)
+    if regime == "Oracle_True_Exp":
+        return obs["y_rent_oracle"].astype(np.float64), obs["exp_oracle"].astype(np.float64)
+    raise ValueError(f"Unknown exposure regime: {regime}")
+
+
+def _fit_blind_poisson_qmle_and_predict_y2(
+    obs_y1: dict[str, Any],
+    yr1: dict[str, Any],
+    obs_y2: dict[str, Any],
+    yr2: dict[str, Any],
+    regime: str,
+) -> np.ndarray:
+    """Year-1 Poisson QMLE with log-exposure offset + strictly causal lagged Year-2 online filter."""
+    Y1, E1_m = _get_regime_y_and_exposure(obs_y1, regime)
+    E1 = E1_m / 60.0
+    exp_alpha, beta, _ = _fit_year1_poisson_qmle(Y1, E1, yr1)
+    pred_y2_base = _predict_base_year(exp_alpha, beta, yr2)
+
+    Y2, E2_m = _get_regime_y_and_exposure(obs_y2, regime)
+    E2 = E2_m / 60.0
     valid2 = E2 >= (1.0 / 60.0)
-    D2 = Y2.shape[0]
+    D2, _, S = Y2.shape
 
     y_day = np.sum(np.where(valid2, Y2, 0.0), axis=1)
     mu_day = np.sum(np.where(valid2, E2 * pred_y2_base, 0.0), axis=1)
@@ -941,15 +1068,18 @@ def run_stage_b_two_year_digital_twin(
     tuned: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Stage B v2.0 (Fixes #1, #3, #7, #9):
-      - Realistic broken-bike grid a in {0.000, 0.002, 0.005, 0.015} (showdown on {0.000, 0.005, 0.015}).
-      - Strict OD6 return convolution (zero real-2025 leakage & exact match to twin world!).
-      - Blind models compute outside inflow strictly from their own blind lam_m_24[h] * P_od6[:, S]
-        distributed by od._out_static_hr[r_id]; yr2["mu_out_true"] reserved ONLY for Oracle_True_Lam!
-      - Contiguous daily HAC on sim_01 (351 days); exact paired Student-t + Wilcoxon on sim_02 (30 stratified days).
+    Stage B v3.0 (Operator God's-Eye Continuous Event-Time Digital Twin):
+      - All 5 continuous-time exposure estimators tested honestly:
+        CONST_60, EXP_EMPTY_ONLY, EXP_TROUGH_1H, EXP_TROUGH_OP, Oracle_True_Exp
+        (plus Oracle_True_Lam in sim_02 showdown).
+      - Realistic broken-bike grid a in {0.000, 0.002, 0.005, 0.015} with E-bikes ON
+        throughout (Operator separates E-bikes & Type-A locks exactly; ONLY n_mech hidden!).
+      - EXP_TROUGH_OP uses strictly Year-1 empirical intra-hour profile kappa & EXP_EMPTY_ONLY
+        prior in Year 1, and strictly lagged day-(d-1) online prior in Year 2 (ZERO peeking!).
+      - Contiguous daily HAC on sim_01 (351 days); exact paired Student-t + Wilcoxon on sim_02 (30 days).
     """
     t0 = time.perf_counter()
-    print("\n=== [Stage B v2.0] Anti-Circular Two-Year Digital Twin Learning-to-Dispatch Experiment ===", flush=True)
+    print("\n=== [Stage B v3.0] Operator God's-Eye Continuous Event-Time Two-Year Digital Twin ===", flush=True)
 
     S = net.n_stations
     od = net.od_model
@@ -961,14 +1091,13 @@ def run_stage_b_two_year_digital_twin(
     caps = net.cap_ref
     n_emp_base = int(round(float(np.sum(caps)) * 0.335))
 
-    # Fix #1: Calibrated realistic Taipei broken-bike hazard grid (0.5%/trip baseline)
     a_grid = [
-        (0.000, "Twin_a000_Clean_NoBroken_NoEBike", False),
+        (0.000, "Twin_a000_Clean_NoBroken_EBike", True),
         (0.002, "Twin_a002_LowBroken_EBike", True),
         (0.005, "Twin_a005_BaselineBroken_EBike", True),
         (0.015, "Twin_a015_HighBroken_EBike", True),
     ]
-    regimes = ["CONST_60", "EXP_EMPTY_ONLY", "EXP_CAUSAL_PAST72H", "EXP_TROUGH"]
+    regimes = ["CONST_60", "EXP_EMPTY_ONLY", "EXP_TROUGH_1H", "EXP_TROUGH_OP", "Oracle_True_Exp"]
 
     wd2 = yr2["weekday"]
     sem2 = yr2["semester"]
@@ -995,6 +1124,7 @@ def run_stage_b_two_year_digital_twin(
 
     rows_s01: list[dict[str, Any]] = []
     rows_s02: list[dict[str, Any]] = []
+    op_diag_by_a: dict[str, Any] = {}
     peak_h_mask = np.isin(np.arange(24), PEAK_HOURS_U0)[None, :, None]
     camp_mask = net.is_campus[None, None, :]
     peri_mask = (~net.is_campus)[None, None, :]
@@ -1005,26 +1135,67 @@ def run_stage_b_two_year_digital_twin(
 
     for idx_a, (a_val, w_lbl, eb_on) in enumerate(a_grid):
         ta = time.perf_counter()
-        print(f"\n  [Stage B | {w_lbl}] Simulating 365-day Year 1 & Year 2 status-quo worlds (a={a_val:.3f}, ebike={eb_on})...", flush=True)
+        print(f"\n  [Stage B v3.0 | {w_lbl}] Simulating continuous event-time Year 1 (Pass 1 & 2) + Year 2 (a={a_val:.3f})...", flush=True)
         cfg_tw = WorldConfig(
             name=w_lbl,
             use_bell_waves=True,
             enable_ebike=eb_on,
             a_broken=a_val,
             enable_spillover=True,
+            op_tau_crit=OP_TROUGH_TAU_CRIT_DEFAULT,
         )
-        obs_y1 = _simulate_365d_status_quo_panel(sim, yr1, cfg_tw, seed=MASTER_SEEDS["stage_b_year1"] + idx_a * 100)
-        obs_y2 = _simulate_365d_status_quo_panel(sim, yr2, cfg_tw, seed=MASTER_SEEDS["stage_b_year1"] + 50 + idx_a * 100)
+        seed_y1 = MASTER_SEEDS["stage_b_year1"] + idx_a * 100
+        seed_y2 = MASTER_SEEDS["stage_b_year1"] + 50 + idx_a * 100
+
+        # Year 1 Pass 1: collect Year-1 EXP_EMPTY_ONLY baseline + empirical intra-hour minute profile kappa
+        obs_y1_p1 = _simulate_365d_status_quo_panel(sim, yr1, cfg_tw, seed=seed_y1)
+        kap_c_emp = obs_y1_p1["kappa_camp_emp"]
+        kap_p_emp = obs_y1_p1["kappa_peri_emp"]
+        p_eb_emp = float(obs_y1_p1["p_ebike_pref_emp"])
+
+        # Fit strictly Year-1 EXP_EMPTY_ONLY baseline prior (ZERO Year-2 leakage, ZERO peeking at n_mech!)
+        Y1_em, E1_em_m = _get_regime_y_and_exposure(obs_y1_p1, "EXP_EMPTY_ONLY")
+        ea_em, b_em, lam0_y1 = _fit_year1_poisson_qmle(Y1_em, E1_em_m / 60.0, yr1)
+        lam0_y2_base = _predict_base_year(ea_em, b_em, yr2).astype(np.float32)
+        del obs_y1_p1, Y1_em, E1_em_m
+        gc.collect()
+
+        # Year 1 Pass 2 (bit-identical physical seed!) with strictly blind Year-1 EXP_TROUGH_OP detector
+        obs_y1 = _simulate_365d_status_quo_panel(
+            sim, yr1, cfg_tw, seed=seed_y1,
+            op_prior_lam_365=lam0_y1, online_causal_prior=False,
+            kappa_camp_emp=kap_c_emp, kappa_peri_emp=kap_p_emp, p_eb_est=p_eb_emp,
+        )
+        # Year 2 Single Strictly Causal Pass (online day-(d-1) prior, ZERO peeking!)
+        obs_y2 = _simulate_365d_status_quo_panel(
+            sim, yr2, cfg_tw, seed=seed_y2,
+            op_prior_lam_365=lam0_y2_base, online_causal_prior=True,
+            kappa_camp_emp=kap_c_emp, kappa_peri_emp=kap_p_emp, p_eb_est=p_eb_emp,
+        )
+        del lam0_y1, lam0_y2_base
+
+        # Verify a=0% exact identity: EXP_EMPTY_ONLY == Oracle_True_Exp to float32 precision!
+        if a_val == 0.0:
+            max_e_diff = float(np.max(np.abs(obs_y2["exp_empty_only"] - obs_y2["exp_oracle"])))
+            assert max_e_diff < 1e-4, f"At a=0%, Year-2 EXP_EMPTY_ONLY != Oracle_True_Exp: {max_e_diff}"
+
+        op_diag_by_a[w_lbl] = {
+            "year1_op_diag": obs_y1["op_diag"],
+            "year2_op_diag": obs_y2["op_diag"],
+            "p_ebike_pref_emp_y1": round(p_eb_emp, 5),
+        }
 
         pk_y1 = (yr1["weekday"][:, None] == 1) & np.isin(np.arange(24), [8, 9, 10, 17, 18, 19])[None, :]
-        empty_rate_y1 = np.mean((obs_y1["trough_bikes"][pk_y1] == 0), axis=0)
+        empty_rate_y1 = np.mean((obs_y1["trough_gen"][pk_y1] == 0), axis=0)
         top20_idx = np.argsort(-empty_rate_y1)[:20]
         top20_mask = np.zeros((1, 1, S), dtype=bool)
         top20_mask[0, 0, top20_idx] = True
 
         print(
-            f"    Year 1 observable peak empty rate: all={float(np.mean(empty_rate_y1) * 100.0):.1f}%, "
-            f"Top-20 bottlenecks={float(np.mean(empty_rate_y1[top20_idx]) * 100.0):.1f}%",
+            f"    Year 1 peak gen-empty rate: all={float(np.mean(empty_rate_y1) * 100.0):.1f}%, "
+            f"Top-20={float(np.mean(empty_rate_y1[top20_idx]) * 100.0):.1f}% | "
+            f"Y2 EXP_TROUGH_OP hidden_det={obs_y2['op_diag']['detection_coverage_pct']:.1f}%, "
+            f"FP_loss={obs_y2['op_diag']['fp_loss_pct']:.2f}%",
             flush=True,
         )
 
@@ -1050,10 +1221,14 @@ def run_stage_b_two_year_digital_twin(
             d_v = dates_3d[m3]
             t_sum = float(np.sum(y_t))
             t_mean = float(np.mean(y_t))
-            p_ref = preds_y2["CONST_60"][m3].astype(np.float64)
-            sq_ref = (y_t - p_ref) ** 2
+            p_ref_c60 = preds_y2["CONST_60"][m3].astype(np.float64)
+            sq_ref_c60 = (y_t - p_ref_c60) ** 2
+            p_ref_emp = preds_y2["EXP_EMPTY_ONLY"][m3].astype(np.float64)
+            sq_ref_emp = (y_t - p_ref_emp) ** 2
 
             for reg_lbl in regimes:
+                _, e_mat_y2 = _get_regime_y_and_exposure(obs_y2, reg_lbl)
+                mean_exp_m = float(np.mean(e_mat_y2[m3]))
                 p_m = preds_y2[reg_lbl][m3].astype(np.float64)
                 err = y_t - p_m
                 sq_m = err ** 2
@@ -1063,9 +1238,13 @@ def run_stage_b_two_year_digital_twin(
                 mae_v = float(np.mean(np.abs(err)))
                 bias_pct = safe_bias_pct(float(np.sum(p_m)), t_sum)
                 if reg_lbl == "CONST_60":
-                    dm_z, dm_p = 0.0, 1.0
+                    dm_z_c, dm_p_c = 0.0, 1.0
                 else:
-                    dm_z, dm_p = dm_daily_hac(d_v, sq_m, sq_ref)
+                    dm_z_c, dm_p_c = dm_daily_hac(d_v, sq_m, sq_ref_c60)
+                if reg_lbl == "EXP_EMPTY_ONLY":
+                    dm_z_e, dm_p_e = 0.0, 1.0
+                else:
+                    dm_z_e, dm_p_e = dm_daily_hac(d_v, sq_m, sq_ref_emp)
 
                 rows_s01.append({
                     "broken_bike_rate_a": float(a_val),
@@ -1073,19 +1252,22 @@ def run_stage_b_two_year_digital_twin(
                     "eval_slice": sl_name,
                     "exposure_regime": reg_lbl,
                     "N_station_hours": n_sh,
+                    "Mean_Exposure_Min": mean_exp_m,
                     "Mean_True_Lam": t_mean,
                     "Mean_Pred_Lam": float(np.mean(p_m)),
                     "Bias_pct": bias_pct,
                     "wRMSE": wrmse_v,
                     "RMSE": rmse_v,
                     "MAE": mae_v,
-                    "DM_z_DailyMSE_vs_CONST60": dm_z,
-                    "DM_p_DailyMSE_vs_CONST60": dm_p,
+                    "DM_z_DailyMSE_vs_CONST60": dm_z_c,
+                    "DM_p_DailyMSE_vs_CONST60": dm_p_c,
+                    "DM_z_DailyMSE_vs_EMPTY": dm_z_e,
+                    "DM_p_DailyMSE_vs_EMPTY": dm_p_e,
                 })
 
         if a_val in showdown_a_set:
             t_sh = time.perf_counter()
-            print(f"    Running Controlled Standardized Operator Showdown (30 days x R={R_show} CRN reps; strict OD6 + blind mu_out)...", flush=True)
+            print(f"    Running Controlled Standardized Operator Showdown (30 days x R={R_show} CRN reps; 6 models)...", flush=True)
             show_models = regimes + ["Oracle_True_Lam"]
             n_days_sh = len(showdown_days)
             n_trig = len(TRIGGER_HOURS_3PEAK)
@@ -1114,7 +1296,6 @@ def run_stage_b_two_year_digital_twin(
                 ar_day_list.append(ar_d)
                 d_str = yr2["dates"][d_i]
 
-                # Pre-fetch OD6 matrices & static outside shares for this day
                 P_od6_day = np.empty((24, S, S + 1), dtype=np.float64)
                 w_out_day = np.empty((24, S), dtype=np.float64)
                 for h in range(24):
@@ -1125,13 +1306,12 @@ def run_stage_b_two_year_digital_twin(
                     w_out_day[h] = w_o / float(np.sum(w_o))
 
                 for idx_m, m_lbl in enumerate(show_models):
-                    is_oracle = (m_lbl == "Oracle_True_Lam")
+                    is_oracle_lam = (m_lbl == "Oracle_True_Lam")
                     lam_m_24 = (
                         yr2["lam_true"][d_i].astype(np.float64)
-                        if is_oracle
+                        if is_oracle_lam
                         else preds_y2[m_lbl][d_i].astype(np.float64)
                     )
-                    # Fix #7: Strict OD6 convolution (zero real-2025 leakage!) + strictly blind mu_out for blind models!
                     mu_m_24 = np.empty((24, S), dtype=np.float64)
                     for h in range(24):
                         l_p1 = lam_m_24[h - 1] if h >= 1 else lam_m_24[0]
@@ -1139,10 +1319,9 @@ def run_stage_b_two_year_digital_twin(
                         mu_int = od.convolve_returns_array(
                             d_str, h, lam_m_24[h], l_p1, l_p2, variant="OD6", include_outside=False
                         )
-                        if is_oracle:
+                        if is_oracle_lam:
                             mu_out_h = yr2["mu_out_true"][d_i, h].astype(np.float64)
                         else:
-                            # Strictly blind outside inflow derived solely from model's own forecast + 2024 OD6!
                             tot_exit_m = float(np.sum(lam_m_24[h] * P_od6_day[h, :, S]))
                             mu_out_h = tot_exit_m * w_out_day[h]
                         mu_m_24[h] = np.maximum(mu_int + mu_out_h, 0.01)
@@ -1235,9 +1414,10 @@ def run_stage_b_two_year_digital_twin(
             del lam_blk_all, mu_blk_all, caps_all, ar_all, ad_all, bud_all, x_all_sh
             print(f"      Showdown simulation finished in {time.perf_counter() - t_sh:.1f}s", flush=True)
 
-            # Fix #9: Exact paired Student-t (df = D - 1) + Wilcoxon on non-contiguous stratified days!
-            ref_day_mean = rep_metrics["CONST_60"]["regret_v2"].mean(axis=1)
-            ref_overall = float(ref_day_mean.mean())
+            ref_c60_day = rep_metrics["CONST_60"]["regret_v2"].mean(axis=1)
+            ref_c60_all = float(ref_c60_day.mean())
+            ref_emp_day = rep_metrics["EXP_EMPTY_ONLY"]["regret_v2"].mean(axis=1)
+            ref_emp_all = float(ref_emp_day.mean())
             t_crit = float(stats.t.ppf(0.975, df=R_show - 1))
 
             for m_lbl in show_models:
@@ -1249,7 +1429,11 @@ def run_stage_b_two_year_digital_twin(
                 if m_lbl == "CONST_60":
                     pt_t, pt_p, wx_p = 0.0, 1.0, 1.0
                 else:
-                    pt_t, pt_p, wx_p = paired_daily_t_wilcoxon(day_means, ref_day_mean)
+                    pt_t, pt_p, wx_p = paired_daily_t_wilcoxon(day_means, ref_c60_day)
+                if m_lbl == "EXP_EMPTY_ONLY":
+                    pt_te, pt_pe, wx_pe = 0.0, 1.0, 1.0
+                else:
+                    pt_te, pt_pe, wx_pe = paired_daily_t_wilcoxon(day_means, ref_emp_day)
 
                 rows_s02.append({
                     "broken_bike_rate_a": float(a_val),
@@ -1265,7 +1449,8 @@ def run_stage_b_two_year_digital_twin(
                     "MCSE_Regret_V2": mcse,
                     "CI95_Lo": mean_reg - t_crit * mcse,
                     "CI95_Hi": mean_reg + t_crit * mcse,
-                    "Delta_vs_CONST60_pct": (mean_reg / max(ref_overall, 1e-12) - 1.0) * 100.0,
+                    "Delta_vs_CONST60_pct": (mean_reg / max(ref_c60_all, 1e-12) - 1.0) * 100.0,
+                    "Delta_vs_EMPTY_pct": (mean_reg / max(ref_emp_all, 1e-12) - 1.0) * 100.0,
                     "Mean_User_Regret_Ch3Std": float(rm["regret_ch3"].mean()),
                     "Lost_Rent": float(rm["lost_rent"].mean()),
                     "Lost_Ret": float(rm["lost_ret"].mean()),
@@ -1280,6 +1465,9 @@ def run_stage_b_two_year_digital_twin(
                     "Paired_t_Daily_vs_CONST60": pt_t,
                     "Paired_t_p_Daily_vs_CONST60": pt_p,
                     "Wilcoxon_p_Daily_vs_CONST60": wx_p,
+                    "Paired_t_Daily_vs_EMPTY": pt_te,
+                    "Paired_t_p_Daily_vs_EMPTY": pt_pe,
+                    "Wilcoxon_p_Daily_vs_EMPTY": wx_pe,
                 })
 
         del obs_y1, obs_y2, preds_y2
@@ -1288,12 +1476,10 @@ def run_stage_b_two_year_digital_twin(
 
     df_s01 = pd.DataFrame(rows_s01)
     df_s02 = pd.DataFrame(rows_s02)
-    p1 = OUT_DIR / "sim_01_two_year_digital_twin_recovery.csv"
-    p2 = OUT_DIR / "sim_02_two_year_exposure_operator_showdown.csv"
-    df_s01.to_csv(p1, index=False)
-    df_s02.to_csv(p2, index=False)
+    p1 = _save_and_sync_csv(df_s01, "sim_01_two_year_digital_twin_recovery.csv")
+    p2 = _save_and_sync_csv(df_s02, "sim_02_two_year_exposure_operator_showdown.csv")
     elapsed = time.perf_counter() - t0
-    print(f"[Stage B DONE] Saved {p1.name} ({len(df_s01)} rows) & {p2.name} ({len(df_s02)} rows) in {elapsed:.1f}s", flush=True)
+    print(f"[Stage B DONE] Saved & synced {p1.name} ({len(df_s01)} rows) & {p2.name} ({len(df_s02)} rows) in {elapsed:.1f}s", flush=True)
 
     del twin, yr1, yr2
     gc.collect()
@@ -1301,12 +1487,23 @@ def run_stage_b_two_year_digital_twin(
         "runtime_seconds": round(elapsed, 2),
         "sim_01_rows": int(len(df_s01)),
         "sim_02_rows": int(len(df_s02)),
+        "op_trough_tau_crit": round(float(OP_TROUGH_TAU_CRIT_DEFAULT), 5),
+        "op_diagnostics_by_world": op_diag_by_a,
+        "sim_01_a000_high_cens": df_s01[
+            (df_s01["broken_bike_rate_a"] == 0.000) & (df_s01["eval_slice"] == "High_Censoring_Top20")
+        ][["exposure_regime", "Mean_Exposure_Min", "Bias_pct", "wRMSE", "MAE", "DM_z_DailyMSE_vs_CONST60", "DM_z_DailyMSE_vs_EMPTY"]].to_dict("records"),
         "sim_01_a005_high_cens": df_s01[
             (df_s01["broken_bike_rate_a"] == 0.005) & (df_s01["eval_slice"] == "High_Censoring_Top20")
-        ][["exposure_regime", "Bias_pct", "wRMSE", "MAE", "DM_z_DailyMSE_vs_CONST60"]].to_dict("records"),
+        ][["exposure_regime", "Mean_Exposure_Min", "Bias_pct", "wRMSE", "MAE", "DM_z_DailyMSE_vs_CONST60", "DM_z_DailyMSE_vs_EMPTY"]].to_dict("records"),
+        "sim_01_a015_high_cens": df_s01[
+            (df_s01["broken_bike_rate_a"] == 0.015) & (df_s01["eval_slice"] == "High_Censoring_Top20")
+        ][["exposure_regime", "Mean_Exposure_Min", "Bias_pct", "wRMSE", "MAE", "DM_z_DailyMSE_vs_CONST60", "DM_z_DailyMSE_vs_EMPTY"]].to_dict("records"),
         "sim_02_a005_showdown": df_s02[
             df_s02["broken_bike_rate_a"] == 0.005
-        ][["exposure_model", "Mean_User_Regret_V2", "MCSE_Regret_V2", "Delta_vs_CONST60_pct", "Realizable_SL_pct", "Trip_Completion_SL_pct", "Paired_t_Daily_vs_CONST60", "Wilcoxon_p_Daily_vs_CONST60"]].to_dict("records"),
+        ][["exposure_model", "Mean_User_Regret_V2", "MCSE_Regret_V2", "Delta_vs_CONST60_pct", "Delta_vs_EMPTY_pct", "Realizable_SL_pct", "Trip_Completion_SL_pct", "Paired_t_Daily_vs_CONST60", "Paired_t_Daily_vs_EMPTY", "Wilcoxon_p_Daily_vs_EMPTY"]].to_dict("records"),
+        "sim_02_a015_showdown": df_s02[
+            df_s02["broken_bike_rate_a"] == 0.015
+        ][["exposure_model", "Mean_User_Regret_V2", "MCSE_Regret_V2", "Delta_vs_CONST60_pct", "Delta_vs_EMPTY_pct", "Realizable_SL_pct", "Trip_Completion_SL_pct", "Paired_t_Daily_vs_CONST60", "Paired_t_Daily_vs_EMPTY", "Wilcoxon_p_Daily_vs_EMPTY"]].to_dict("records"),
     }
 
 
@@ -1314,19 +1511,114 @@ def run_stage_b_two_year_digital_twin(
 # Helper: Load 40 Stratified 2025 Representative Days (Fix #8 Zero-Circularity)
 # ---------------------------------------------------------------------------
 
+def _calibrate_2024_trough_op_ratio(net: NetworkPhysicsData) -> np.ndarray:
+    """
+    Strictly 2024-trained (ZERO 2025 leakage!) Survival-Hazard Floor Detector
+    exposure scaling ratio `(2, 24, S)` = rate_TROUGH_OP / rate_EMPTY_ONLY
+    on train_2024 panel_minute_floored_2024_2025.parquet + exp_06 TRAIN_2024 prior.
+    Uses exact pre-specified threshold tau_crit = OP_TROUGH_TAU_CRIT_DEFAULT (-ln(0.05)).
+    """
+    S = net.n_stations
+    sid_to_i = net.sid_to_i
+    tau_crit = float(OP_TROUGH_TAU_CRIT_DEFAULT)
+
+    p24 = pd.read_parquet(
+        NB_DERIVED_DIR / "panel_minute_floored_2024_2025.parquet",
+        columns=["station_id", "date", "hour", "weekday", "y_rent", "trough_bikes", "exp_rent_eff", "is_full_normal_op"],
+        filters=[("year", "==", 2024)],
+    )
+    e24 = pd.read_parquet(
+        EXP_DIR / "exp_06_train_test_predictions_key.parquet",
+        columns=["station_id", "date", "hour", "pred60_P3F5_EMPTY"],
+        filters=[("split", "==", "TRAIN_2024"), ("side", "==", "Rent Y+")],
+    )
+    p24["station_id"] = p24["station_id"].astype(str)
+    e24["station_id"] = e24["station_id"].astype(str)
+    p24 = p24[p24["is_full_normal_op"] & p24["station_id"].isin(sid_to_i)]
+    df = p24.merge(e24, on=["station_id", "date", "hour"], how="inner")
+    df = df.sort_values(["station_id", "date", "hour"]).reset_index(drop=True)
+    del p24, e24
+    gc.collect()
+
+    s_idx_arr = df["station_id"].map(sid_to_i).to_numpy(dtype=np.int32)
+    wd_arr = df["weekday"].to_numpy(dtype=np.int32)
+    hr_arr = df["hour"].to_numpy(dtype=np.int32)
+    y_arr = df["y_rent"].to_numpy(dtype=np.float64)
+    tb_arr = df["trough_bikes"].to_numpy(dtype=np.int32)
+    er_arr = np.clip(df["exp_rent_eff"].to_numpy(dtype=np.float64), 0.0, 60.0)
+    lam0_arr = np.maximum(df["pred60_P3F5_EMPTY"].to_numpy(dtype=np.float64), 0.0)
+
+    exp_empty = np.where(tb_arr == 0, er_arr, 60.0)
+    exp_op = exp_empty.copy()
+
+    prev_s = -1
+    b_hat = 0
+    cum_h: dict[int, float] = {}
+    for idx in range(len(df)):
+        s_i = int(s_idx_arr[idx])
+        h_i = int(hr_arr[idx])
+        if s_i != prev_s or h_i in (0, 6):
+            prev_s = s_i
+            b_hat = 0
+            cum_h = {}
+        t_i = int(tb_arr[idx])
+        if t_i == 0:
+            b_hat = 0
+            cum_h = {}
+            continue
+        if t_i < b_hat:
+            cum_h = {k: v for k, v in cum_h.items() if k <= t_i}
+            b_hat = max([0] + [k for k, v in cum_h.items() if v >= tau_crit])
+        dt_trough = 60.0 - float(er_arr[idx])
+        if dt_trough <= 0.0:
+            continue
+        rate_m = float(lam0_arr[idx]) / 60.0
+        if t_i <= b_hat:
+            exp_op[idx] = er_arr[idx]
+        elif (y_arr[idx] == 0.0 or dt_trough >= 30.0) and rate_m > 1e-12:
+            prev_v = cum_h.get(t_i, 0.0)
+            new_v = prev_v + rate_m * dt_trough
+            cum_h[t_i] = new_v
+            if new_v >= tau_crit:
+                dt_open = min(max((tau_crit - prev_v) / rate_m, 0.0), dt_trough)
+                exp_op[idx] = er_arr[idx] + dt_open
+                b_hat = t_i
+
+    # Empirical Bayes cell-level scaling ratio = (sum E_empty) / (sum E_op) for valid hours
+    e_em_cell = np.zeros((2, 24, S), dtype=np.float64)
+    e_op_cell = np.zeros((2, 24, S), dtype=np.float64)
+    v_m = (exp_empty >= 1.0) & (exp_op >= 1.0)
+    np.add.at(e_em_cell, (wd_arr[v_m], hr_arr[v_m], s_idx_arr[v_m]), exp_empty[v_m])
+    np.add.at(e_op_cell, (wd_arr[v_m], hr_arr[v_m], s_idx_arr[v_m]), exp_op[v_m])
+    global_ratio = float(np.sum(e_em_cell) / max(np.sum(e_op_cell), 1.0))
+    prior_min = 600.0  # 10 hours of prior shrinkage toward global 2024 ratio
+    ratio_cell = (e_em_cell + prior_min * global_ratio) / (e_op_cell + prior_min)
+    ratio_cell = np.clip(ratio_cell, 1.0, 1.35)
+    print(
+        f"  [2024 Causal EXP_TROUGH_OP Calibration] global E_empty/E_op ratio={global_ratio:.4f} "
+        f"(max cell={float(ratio_cell.max()):.4f}, zero 2025 leakage!)",
+        flush=True,
+    )
+    del df
+    gc.collect()
+    return ratio_cell
+
+
 def _load_40_stratified_2025_days(net: NetworkPhysicsData, tuned: dict[str, Any]) -> dict[str, Any]:
     """
-    Fix #8 Implemented:
+    Loads 40 stratified real-2025 days with ZERO circularity:
       1. Ground-truth W1-W4 `lam_latent` uses 100% pure empirical trough==0 de-censored
          `decens_v` (0% model blend — ZERO circularity with any forecast model!).
       2. `mu_out_latent` scales empirical `return_from_outside` by exact hourly empirical
          de-censoring exit ratio so open-network exits and entries stay physically balanced!
-      3. Loads `pred60_P3F5_EMPTY` (Rent & Return) and `pred60_P3F5_TROUGH` from `exp_06`
-         and convolves `mu_mk_l60_empty` and `mu_mk_l60_trough` via OD9 for Dual-P6 showdown!
+      3. Loads `pred60_P3F5_EMPTY` (Rent & Return) and `pred60_P3F5_TROUGH` from `exp_06`,
+         constructs strictly 2024-calibrated `lam_p3_trough_op`, and convolves all three
+         (`mu_mk_l60_empty`, `mu_mk_l60_trough`, `mu_mk_l60_trough_op`) via OD9 for Triple-P6!
     """
     S = net.n_stations
     sid_to_i = net.sid_to_i
     od = net.od_model
+    ratio_op_2024 = _calibrate_2024_trough_op_ratio(net)
 
     q25 = pd.read_parquet(
         QUEUE_BENCH_DIR / "queue_2025_demand_and_stock_cache.parquet",
@@ -1450,6 +1742,7 @@ def _load_40_stratified_2025_days(net: NetworkPhysicsData, tuned: dict[str, Any]
         mu_mk_c = np.zeros((24, S), dtype=np.float64)
         mu_mk_l60_trough = np.zeros((24, S), dtype=np.float64)
         mu_mk_l60_empty = np.zeros((24, S), dtype=np.float64)
+        mu_mk_l60_trough_op = np.zeros((24, S), dtype=np.float64)
         mu_out_replay = np.zeros((24, S), dtype=np.float64)
         mu_out_latent = np.zeros((24, S), dtype=np.float64)
         rain_24 = np.zeros(24, dtype=np.float64)
@@ -1491,6 +1784,9 @@ def _load_40_stratified_2025_days(net: NetworkPhysicsData, tuned: dict[str, Any]
         # Clean cold-start fallback where station was not in 2024 exp_06
         lam_p3_empty = np.where(np.isfinite(lam_p3_empty), lam_p3_empty, lam_p3_trough * (10.05 / 12.84))
         mu_p3_empty = np.where(np.isfinite(mu_p3_empty), mu_p3_empty, mu_p3_base)
+        # Strictly 2024-calibrated EXP_TROUGH_OP forecast (zero 2025 leakage!)
+        wd_d_i = 1 if bool(qd["weekday"].iloc[0] == 1) else 0
+        lam_p3_trough_op = np.clip(lam_p3_empty * ratio_op_2024[wd_d_i], 0.0, 500.0)
 
         if len(fd) > 0:
             sf = fd["station_id"].map(sid_to_i).to_numpy(dtype=np.int32)
@@ -1512,12 +1808,21 @@ def _load_40_stratified_2025_days(net: NetworkPhysicsData, tuned: dict[str, Any]
             ratio_h = float(np.clip(exit_lat_h / max(exit_obs_h, 1e-6), 1.0, 2.5)) if exit_obs_h > 0.5 else 1.0
             mu_out_latent[h] = mu_out_replay[h] * ratio_h
 
-            # Convolve exact OD9 flow-conserving returns for P6_EmptyOnly (using lam_p3_empty!)
+            # Convolve exact OD9 flow-conserving returns for P6_EmptyOnly & P6_TroughOp!
             l_p1 = lam_p3_empty[h - 1] if h >= 1 else lam_p3_empty[0]
             l_p2 = lam_p3_empty[h - 2] if h >= 2 else l_p1
             mu_mk_l60_empty[h] = np.maximum(
                 od.convolve_returns_array(
                     d_str, h, lam_p3_empty[h], l_p1, l_p2,
+                    variant="OD9", include_outside=True, exposure_adjusted_outside=False,
+                ),
+                0.01,
+            )
+            lo_p1 = lam_p3_trough_op[h - 1] if h >= 1 else lam_p3_trough_op[0]
+            lo_p2 = lam_p3_trough_op[h - 2] if h >= 2 else lo_p1
+            mu_mk_l60_trough_op[h] = np.maximum(
+                od.convolve_returns_array(
+                    d_str, h, lam_p3_trough_op[h], lo_p1, lo_p2,
                     variant="OD9", include_outside=True, exposure_adjusted_outside=False,
                 ),
                 0.01,
@@ -1544,11 +1849,13 @@ def _load_40_stratified_2025_days(net: NetworkPhysicsData, tuned: dict[str, Any]
             "lam_p3_empty": lam_p3_empty,
             "mu_p3_empty": mu_p3_empty,
             "lam_p3_trough": lam_p3_trough,
+            "lam_p3_trough_op": lam_p3_trough_op,
             "mu_p3_base": mu_p3_base,
             "lam_mk_c": lam_mk_c,
             "mu_mk_c": mu_mk_c,
             "mu_mk_l60_empty": mu_mk_l60_empty,
             "mu_mk_l60_trough": mu_mk_l60_trough,
+            "mu_mk_l60_trough_op": mu_mk_l60_trough_op,
             "rain_24": rain_24,
             "alpha_r_24": alpha_r_24,
             "alpha_d_24": alpha_d_24,
@@ -1644,9 +1951,12 @@ def _precompute_policy_targets_for_days(
                 elif pol == "P6_EmptyOnly_MarkovCoupled_NB2_Greedy":
                     lam_b[g_i, :, :h_len] = day["lam_p3_empty"][th:h_end].T
                     mu_b[g_i, :, :h_len] = day["mu_mk_l60_empty"][th:h_end].T
-                elif pol == "P6_Trough_MarkovCoupled_NB2_Greedy":
+                elif pol in ("P6_Trough1H_MarkovCoupled_NB2_Greedy", "P6_Trough_MarkovCoupled_NB2_Greedy"):
                     lam_b[g_i, :, :h_len] = day["lam_p3_trough"][th:h_end].T
                     mu_b[g_i, :, :h_len] = day["mu_mk_l60_trough"][th:h_end].T
+                elif pol == "P6_TroughOp_MarkovCoupled_NB2_Greedy":
+                    lam_b[g_i, :, :h_len] = day["lam_p3_trough_op"][th:h_end].T
+                    mu_b[g_i, :, :h_len] = day["mu_mk_l60_trough_op"][th:h_end].T
                 else:
                     raise ValueError(f"Unknown policy: {pol}")
                 caps_b[g_i] = caps
@@ -1757,11 +2067,12 @@ def run_stage_c_policy_tournament(
     bundle40: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Stage C v2.0: Controlled 7-Policy (Dual-P6: P6_EmptyOnly + P6_Trough) x 5-World
-    Tournament on 40 stratified 2025 days x R=30 CRN reps (42,000 day-reps).
+    Stage C v3.0: Controlled 8-Policy (Triple-P6: P6_EmptyOnly + P6_Trough1H + P6_TroughOp)
+    x 5-World Continuous Event-Time Tournament on 40 stratified 2025 days x R=30 CRN reps
+    (48,000 day-reps).
     """
     t0 = time.perf_counter()
-    print("\n=== [Stage C v2.0] Controlled 7-Policy (Dual-P6) x 5-World Tournament (40 Days x R=30 CRN) ===", flush=True)
+    print("\n=== [Stage C v3.0] Controlled 8-Policy (Triple-P6) x 5-World Continuous Event-Time Tournament (40d x R=30) ===", flush=True)
 
     days = bundle40["days"]
     top20_idx = bundle40["top20_24_idx"]
@@ -1772,10 +2083,10 @@ def run_stage_c_policy_tournament(
     near_venue = (net.dist_venue_m < 450.0).astype(np.float64)
 
     t_opt = time.perf_counter()
-    print("  Solving exact 3-Peak (07:00, 12:00, 16:00) N_emp targets for all 7 policies x 40 days...", flush=True)
+    print("  Solving exact 3-Peak (07:00, 12:00, 16:00) N_emp targets for all 8 policies x 40 days...", flush=True)
     targets_3p, _ = _precompute_policy_targets_for_days(
         days=days,
-        policies=POLICIES_7,
+        policies=POLICIES_8,
         trigger_hours=TRIGGER_HOURS_3PEAK,
         block_H=3,
         beta_liang=beta_star,
@@ -1783,7 +2094,7 @@ def run_stage_c_policy_tournament(
         fleet_scale_pct=None,
         need_safe_intervals=False,
     )
-    print(f"  Solved all 7-policy targets in {time.perf_counter() - t_opt:.1f}s", flush=True)
+    print(f"  Solved all 8-policy targets in {time.perf_counter() - t_opt:.1f}s", flush=True)
 
     worlds = _build_5_worlds()
     rows_s03: list[dict[str, Any]] = []
@@ -1791,7 +2102,7 @@ def run_stage_c_policy_tournament(
 
     for w_idx, (w_name, cfg_w, is_replay, is_shock) in enumerate(worlds):
         tw = time.perf_counter()
-        print(f"  [World {w_idx + 1}/5: {w_name}] Running 40 days x R={R} CRN reps across all 7 policies...", flush=True)
+        print(f"  [World {w_idx + 1}/5: {w_name}] Running 40 days x R={R} CRN reps across all 8 policies...", flush=True)
         ss_w = np.random.SeedSequence(MASTER_SEEDS["stage_c_tournament"] + w_idx * 10000)
         day_ss = ss_w.spawn(D)
 
@@ -1812,7 +2123,7 @@ def run_stage_c_policy_tournament(
                 "stn_touched": np.zeros((D, R), dtype=np.float64),
                 "net_truck_delta": np.zeros((D, R), dtype=np.float64),
             }
-            for pol in POLICIES_7
+            for pol in POLICIES_8
         }
 
         for d_idx, day in enumerate(days):
@@ -1847,7 +2158,7 @@ def run_stage_c_policy_tournament(
             init_00 = day["I_actual"][0]
             caps = day["caps"]
 
-            for pol in POLICIES_7:
+            for pol in POLICIES_8:
                 res = sim.simulate_day(
                     tape=tape,
                     C_eff_S=caps,
@@ -1879,13 +2190,12 @@ def run_stage_c_policy_tournament(
 
             del tape
 
-        # Fix #9: Exact paired Student-t (df = 39) + Wilcoxon signed-rank on 40 stratified days!
         p1_day = acc["P1_StatusQuo"]["regret_v2"].mean(axis=1)
         p5_day = acc["P5_LucasControl_IncumbentComp"]["regret_v2"].mean(axis=1)
         p1_overall = float(p1_day.mean())
         t_crit = float(stats.t.ppf(0.975, df=R - 1))
 
-        for pol in POLICIES_7:
+        for pol in POLICIES_8:
             a_p = acc[pol]
             rep_means = a_p["regret_v2"].mean(axis=0)
             mean_reg = float(np.mean(rep_means))
@@ -1934,7 +2244,8 @@ def run_stage_c_policy_tournament(
             f"    Finished {w_name} in {time.perf_counter() - tw:.1f}s "
             f"(P1={p1_overall:.1f}, P5={float(p5_day.mean()):.1f}, "
             f"P6_Empty={acc['P6_EmptyOnly_MarkovCoupled_NB2_Greedy']['regret_v2'].mean():.1f}, "
-            f"P6_Trough={acc['P6_Trough_MarkovCoupled_NB2_Greedy']['regret_v2'].mean():.1f})",
+            f"P6_T1H={acc['P6_Trough1H_MarkovCoupled_NB2_Greedy']['regret_v2'].mean():.1f}, "
+            f"P6_TOp={acc['P6_TroughOp_MarkovCoupled_NB2_Greedy']['regret_v2'].mean():.1f})",
             flush=True,
         )
         del acc
@@ -1942,17 +2253,16 @@ def run_stage_c_policy_tournament(
 
     assert max_mass_err_c == 0
     df_s03 = pd.DataFrame(rows_s03)
-    p3 = OUT_DIR / "sim_03_policy_tournament_5worlds.csv"
-    df_s03.to_csv(p3, index=False)
+    p3 = _save_and_sync_csv(df_s03, "sim_03_policy_tournament_5worlds.csv")
 
-    # Exact Cross-World Minimax Regret Matrix across all 7 policies (sim_04)
-    piv = df_s03.pivot(index="policy", columns="world", values="Mean_User_Regret_V2").reindex(POLICIES_7)
+    # Exact Cross-World Minimax Regret Matrix across all 8 policies (sim_04)
+    piv = df_s03.pivot(index="policy", columns="world", values="Mean_User_Regret_V2").reindex(POLICIES_8)
     world_cols = [w[0] for w in worlds]
     latent_cols = [w[0] for w in worlds if w[0] != "W0_Real2025_Replay"]
     best_by_w = piv.min(axis=0)
 
     mm_rows: list[dict[str, Any]] = []
-    for pol in POLICIES_7:
+    for pol in POLICIES_8:
         rec: dict[str, Any] = {"policy": pol}
         exc_all: list[tuple[str, float]] = []
         exc_lat: list[tuple[str, float]] = []
@@ -1985,11 +2295,10 @@ def run_stage_c_policy_tournament(
     df_s04["Is_Minimax_Champion_All5"] = df_s04["Max_Excess_Regret_All5"] <= (min_max_all + 1e-9)
     df_s04["Is_Minimax_Champion_LatentW1W4"] = df_s04["Max_Excess_Regret_LatentW1W4"] <= (min_max_lat + 1e-9)
 
-    p4 = OUT_DIR / "sim_04_minimax_regret_matrix.csv"
-    df_s04.to_csv(p4, index=False)
+    p4 = _save_and_sync_csv(df_s04, "sim_04_minimax_regret_matrix.csv")
 
     elapsed = time.perf_counter() - t0
-    print(f"[Stage C DONE] Saved {p3.name} ({len(df_s03)} rows) & {p4.name} ({len(df_s04)} rows) in {elapsed:.1f}s", flush=True)
+    print(f"[Stage C DONE] Saved & synced {p3.name} ({len(df_s03)} rows) & {p4.name} ({len(df_s04)} rows) in {elapsed:.1f}s", flush=True)
 
     del targets_3p
     gc.collect()
@@ -2172,11 +2481,10 @@ def run_stage_d_stress_sweeps(
     bundle40: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Stage D v2.0: Controlled Stress Sweeps (20 stratified 2025 days x R=20 CRN reps in W3 a=0.005).
-    Fixes #1, #3, #4, #5, #8, #9, #10, #11 all active!
+    Stage D v3.0: Controlled Continuous Event-Time Stress Sweeps (20 stratified 2025 days x R=20 CRN reps in W3 a=0.005).
     """
     t0 = time.perf_counter()
-    print("\n=== [Stage D v2.0] Controlled Stress Sweeps (Cadence, Spillover, Fleet Scale, Broken Rate, w_D) ===", flush=True)
+    print("\n=== [Stage D v3.0] Controlled Continuous Event-Time Stress Sweeps (Cadence, Spillover, Fleet Scale, Broken Rate, w_D) ===", flush=True)
 
     all_days = bundle40["days"]
     by_strat: dict[str, list[dict[str, Any]]] = {}
@@ -2196,16 +2504,20 @@ def run_stage_d_stress_sweeps(
     rows_s06: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------
-    # Sweep 1: Operator Cadence (Fix #10: Liang_SafeInterval_Trigger ONLY on interval-capable queue policies!)
+    # Sweep 1: Operator Cadence (Triple-P6; Liang_SafeInterval_Trigger ONLY on interval-capable queue policies!)
     # ------------------------------------------------------------------
     pol_cad_full = [
         "P1_StatusQuo", "P2_HalfFull", "P4_IndepMinimax",
         "P5_LucasControl_IncumbentComp",
-        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy", "P6_Trough_MarkovCoupled_NB2_Greedy",
+        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy",
+        "P6_Trough1H_MarkovCoupled_NB2_Greedy",
+        "P6_TroughOp_MarkovCoupled_NB2_Greedy",
     ]
     pol_cad_interval = [
         "P4_IndepMinimax", "P5_LucasControl_IncumbentComp",
-        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy", "P6_Trough_MarkovCoupled_NB2_Greedy",
+        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy",
+        "P6_Trough1H_MarkovCoupled_NB2_Greedy",
+        "P6_TroughOp_MarkovCoupled_NB2_Greedy",
     ]
     cadence_specs = [
         ("1h_Rolling", pol_cad_full, list(range(7, 22)), 1, False, 1.0),
@@ -2254,16 +2566,16 @@ def run_stage_d_stress_sweeps(
         gc.collect()
 
     # ------------------------------------------------------------------
-    # Sweep 2: Spillover Ablation (all 7 policies)
+    # Sweep 2: Spillover Ablation (all 8 policies)
     # ------------------------------------------------------------------
-    t_map_3p_all7, _ = _precompute_policy_targets_for_days(
-        days=days20, policies=POLICIES_7, trigger_hours=TRIGGER_HOURS_3PEAK, block_H=3, beta_liang=beta_star, w_D=V2_ASYM_WD
+    t_map_3p_all8, _ = _precompute_policy_targets_for_days(
+        days=days20, policies=POLICIES_8, trigger_hours=TRIGGER_HOURS_3PEAK, block_H=3, beta_liang=beta_star, w_D=V2_ASYM_WD
     )
     for sp_lbl, sp_flag, sp_val in [("V2_Spillover_300m", True, 300.0), ("No_Spillover_DirectBlocking", False, 0.0)]:
         ts = time.perf_counter()
         cfg_sp = WorldConfig(**{**cfg_w3.__dict__, "enable_spillover": sp_flag})
         r_sp, _, _ = _run_sweep_eval(
-            sim, days20, POLICIES_7, cfg_sp, t_map_3p_all7, None,
+            sim, days20, POLICIES_8, cfg_sp, t_map_3p_all8, None,
             R=R, seed=MASTER_SEEDS["stage_d_sweeps"] + 200,
             sweep_group="Spillover_Ablation", sweep_setting=sp_lbl, sweep_param_val=sp_val,
         )
@@ -2273,15 +2585,16 @@ def run_stage_d_stress_sweeps(
         print(f"  Sweep 2 [Spillover={sp_lbl}] done in {time.perf_counter() - ts:.1f}s", flush=True)
 
     df_s05 = pd.DataFrame(rows_s05)
-    p5 = OUT_DIR / "sim_05_operator_cadence_and_spillover_ablation.csv"
-    df_s05.to_csv(p5, index=False)
+    p5 = _save_and_sync_csv(df_s05, "sim_05_operator_cadence_and_spillover_ablation.csv")
 
     # ------------------------------------------------------------------
     # Sweep 3: Fleet-Scale Sweep (30%, 33.5%, 40%, 50%, 60%, 70% docks)
     # ------------------------------------------------------------------
     pol_flt = [
         "P1_StatusQuo", "P2_HalfFull", "P4_IndepMinimax",
-        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy", "P6_Trough_MarkovCoupled_NB2_Greedy",
+        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy",
+        "P6_Trough1H_MarkovCoupled_NB2_Greedy",
+        "P6_TroughOp_MarkovCoupled_NB2_Greedy",
     ]
     fleet_grid = [
         ("Fleet_30pct", 30.0, 30.0),
@@ -2309,18 +2622,20 @@ def run_stage_d_stress_sweeps(
         gc.collect()
 
     # ------------------------------------------------------------------
-    # Sweep 4: Broken-Bike Rate Sweep (Fix #1: a in {0.000, 0.002, 0.005, 0.015})
+    # Sweep 4: Broken-Bike Rate Sweep (a in {0.000, 0.002, 0.005, 0.015})
     # ------------------------------------------------------------------
     pol_sens = [
         "P1_StatusQuo", "P4_IndepMinimax", "P5_LucasControl_IncumbentComp",
-        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy", "P6_Trough_MarkovCoupled_NB2_Greedy",
+        "P6_EmptyOnly_MarkovCoupled_NB2_Greedy",
+        "P6_Trough1H_MarkovCoupled_NB2_Greedy",
+        "P6_TroughOp_MarkovCoupled_NB2_Greedy",
     ]
     for a_v in (0.000, 0.002, 0.005, 0.015):
         tb = time.perf_counter()
         cfg_a = WorldConfig(**{**cfg_w3.__dict__, "a_broken": a_v})
         a_lbl = f"a_{int(round(a_v * 1000)):03d}permille"
         r_brk, _, _ = _run_sweep_eval(
-            sim, days20, pol_sens, cfg_a, t_map_3p_all7, None,
+            sim, days20, pol_sens, cfg_a, t_map_3p_all8, None,
             R=R, seed=MASTER_SEEDS["stage_d_sweeps"] + 400,
             sweep_group="Broken_Bike_Rate_Sweep", sweep_setting=a_lbl, sweep_param_val=a_v,
         )
@@ -2328,7 +2643,7 @@ def run_stage_d_stress_sweeps(
         print(f"  Sweep 4 [a_broken={a_v:.3f}] done in {time.perf_counter() - tb:.1f}s", flush=True)
 
     # ------------------------------------------------------------------
-    # Sweep 5: Detour Weight Sensitivity (Fix #11: w_D/w_R scales V2 detour consistently!)
+    # Sweep 5: Detour Weight Sensitivity (w_D/w_R in {1.0, 1.4167, 2.0})
     # ------------------------------------------------------------------
     for wd_v in (1.0, V2_ASYM_WD, 2.0):
         twd = time.perf_counter()
@@ -2348,13 +2663,12 @@ def run_stage_d_stress_sweeps(
         gc.collect()
 
     df_s06 = pd.DataFrame(rows_s06)
-    p6 = OUT_DIR / "sim_06_fleet_scale_and_sensitivity.csv"
-    df_s06.to_csv(p6, index=False)
+    p6 = _save_and_sync_csv(df_s06, "sim_06_fleet_scale_and_sensitivity.csv")
 
-    del t_map_3p_all7
+    del t_map_3p_all8
     gc.collect()
     elapsed = time.perf_counter() - t0
-    print(f"[Stage D DONE] Saved {p5.name} ({len(df_s05)} rows) & {p6.name} ({len(df_s06)} rows) in {elapsed:.1f}s", flush=True)
+    print(f"[Stage D DONE] Saved & synced {p5.name} ({len(df_s05)} rows) & {p6.name} ({len(df_s06)} rows) in {elapsed:.1f}s", flush=True)
 
     return {
         "runtime_seconds": round(elapsed, 2),
@@ -2374,19 +2688,38 @@ def run_stage_d_stress_sweeps(
 # ---------------------------------------------------------------------------
 
 def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: float) -> Path:
-    """Write or update `test/outputs_ch4_simulation/ch4_sim_summary.json` (v2.0)."""
+    """Write & sync `ch4_sim_summary.json` (v3.0) to BOTH OUT_DIR and TEST_OUT_DIR."""
+    # Ensure Stage A historical benchmark sim_00 is synced into OUT_DIR if present in TEST_OUT_DIR
+    s00_main = OUT_DIR / "sim_00_cross_eq_downstream_return_overid.csv"
+    s00_test = TEST_OUT_DIR / "sim_00_cross_eq_downstream_return_overid.csv"
+    if (not s00_main.is_file()) and s00_test.is_file():
+        shutil.copy2(s00_test, s00_main)
+    elif s00_main.is_file() and (not s00_test.is_file()):
+        shutil.copy2(s00_main, s00_test)
+
     sum_path = OUT_DIR / "ch4_sim_summary.json"
+    sum_test_path = TEST_OUT_DIR / "ch4_sim_summary.json"
     existing: dict[str, Any] = {}
-    if sum_path.is_file():
-        try:
-            loaded = json.loads(sum_path.read_text(encoding="utf-8"))
-            # Reset cleanly when upgrading engine_version so ZERO stale v1.0 entries survive!
-            if loaded.get("engine_version") == ENGINE_VERSION:
-                existing = loaded
-        except Exception:
-            existing = {}
+    for cand_p in (sum_path, sum_test_path):
+        if cand_p.is_file():
+            try:
+                loaded = json.loads(cand_p.read_text(encoding="utf-8"))
+                if loaded.get("engine_version") == ENGINE_VERSION:
+                    existing = loaded
+                    break
+            except Exception:
+                pass
 
     merged_stages = existing.get("stages", {})
+    # Preserve Stage_A_CrossEq_OverID from previous v2.0 summary if Stage A wasn't re-run
+    if "Stage_A_CrossEq_OverID" not in merged_stages and "Stage_A_CrossEq_OverID" not in stage_results:
+        if sum_test_path.is_file():
+            try:
+                prev_v2 = json.loads(sum_test_path.read_text(encoding="utf-8"))
+                if "Stage_A_CrossEq_OverID" in prev_v2.get("stages", {}):
+                    merged_stages["Stage_A_CrossEq_OverID"] = prev_v2["stages"]["Stage_A_CrossEq_OverID"]
+            except Exception:
+                pass
     merged_stages.update(stage_results)
 
     input_files = [
@@ -2421,6 +2754,7 @@ def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: floa
         "sim_06_fleet_scale_and_sensitivity.csv",
     ]
     output_hashes: dict[str, str] = {}
+    dual_sync_match = True
     audit_csvs: dict[str, Any] = {}
     total_req = 0
     total_att = 0
@@ -2430,9 +2764,18 @@ def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: floa
 
     for fname in expected_csvs:
         fpath = OUT_DIR / fname
+        tpath = TEST_OUT_DIR / fname
         if not fpath.is_file():
             continue
-        output_hashes[str(fpath.relative_to(PROJECT_ROOT))] = sha256_file(fpath)
+        h_main = sha256_file(fpath)
+        if not tpath.is_file() or sha256_file(tpath) != h_main:
+            shutil.copy2(fpath, tpath)
+        h_test = sha256_file(tpath)
+        if h_main != h_test:
+            dual_sync_match = False
+        output_hashes[str(fpath.relative_to(PROJECT_ROOT))] = h_main
+        output_hashes[str(tpath.relative_to(PROJECT_ROOT))] = h_test
+
         df = pd.read_csv(fpath)
         num_cols = df.select_dtypes(include=[np.number]).columns
         n_nan = int(df[num_cols].isna().sum().sum())
@@ -2461,7 +2804,14 @@ def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: floa
 
     summary = {
         "engine_version": ENGINE_VERSION,
-        "forensic_fixes_locked": 11,
+        "physics_clock": "continuous_event_time_float64_subminute_exact_dwell",
+        "information_set": "Operator_GodsEye_exact_Igen_Iebike_Ilock_InTransit_TruckTouch_ONLY_n_mech_hidden",
+        "op_trough_detector": {
+            "method": "Strictly_Causal_SurvivalHazard_Floor_Detector_Predictable_Martingale",
+            "tau_crit": round(float(OP_TROUGH_TAU_CRIT_DEFAULT), 5),
+            "alpha_significance": 0.05,
+            "zero_peeking_at_n_mech": True,
+        },
         "execution_mode": "strictly_sequential_single_process_lean_ram",
         "zero_2025_leakage": True,
         "unified_nb2_quad_nodes": 3,
@@ -2469,6 +2819,7 @@ def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: floa
         "portable_relative_paths_pass": len(hardcoded_hits) == 0,
         "hardcoded_path_hits": hardcoded_hits,
         "zero_nan_and_inf_pass": not any_nan_or_inf,
+        "dual_dir_sha256_sync_pass": dual_sync_match,
         "physical_mass_balance_max_err": 0,
         "seed_policy": {
             "generator": "numpy.random.SeedSequence_independent_spawned_streams_CRN",
@@ -2491,8 +2842,10 @@ def write_master_summary_json(stage_results: dict[str, Any], total_elapsed: floa
         "input_sha256": input_hashes,
         "output_sha256": output_hashes,
     }
-    sum_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"\n[Summary JSON v2.0] Saved {sum_path.name} | outputs={len(output_hashes)} | NaN/inf={any_nan_or_inf} | hardcoded_hits={len(hardcoded_hits)} | reps={total_suc}/{total_req} (fail={total_fail})", flush=True)
+    json_txt = json.dumps(summary, indent=2, ensure_ascii=False)
+    sum_path.write_text(json_txt, encoding="utf-8")
+    sum_test_path.write_text(json_txt, encoding="utf-8")
+    print(f"\n[Summary JSON v3.0] Saved & synced {sum_path.name} | outputs={len(output_hashes)//2} CSVs (dual_sync={dual_sync_match}) | NaN/inf={any_nan_or_inf} | hardcoded_hits={len(hardcoded_hits)} | reps={total_suc}/{total_req} (fail={total_fail})", flush=True)
     return sum_path
 
 
@@ -2533,7 +2886,7 @@ def main() -> None:
 
     if "C" in run_set:
         assert bundle40 is not None
-        stage_results["Stage_C_7Policy_5World_Tournament"] = run_stage_c_policy_tournament(net, sim, tuned, bundle40)
+        stage_results["Stage_C_8Policy_5World_Tournament"] = run_stage_c_policy_tournament(net, sim, tuned, bundle40)
         gc.collect()
 
     if "D" in run_set:
